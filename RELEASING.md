@@ -156,12 +156,25 @@ only remaining route is `npm publish` from a machine with credentials, which ski
 verification job and the provenance attestation — a last resort, after which the tag and the
 `package.json` bump still have to be pushed by hand so that the repository and npm agree.
 
+That tag then has a delayed cost. When Actions recovers the tag starts a `Release` run that
+passes `verify` and **fails at `publish`**, because npm already has that version, and `announce`
+is skipped with it. No GitHub release appears, so create it by hand:
+
+```bash
+gh release create vX.Y.Z --generate-notes
+```
+
 ### When a release is interrupted
 
 `Version` pushes main and the tag atomically, so a rejected push leaves neither behind. Re-run
 it: the same version is recomputed from the same commits. If a tag exists but nothing was
 published, dispatch `Release` **at that tag** rather than re-running `Version`, which will stop
 because `HEAD` is already tagged.
+
+**Untick `dry-run` when you do.** That input defaults to `true`, because a manual dispatch is
+usually someone looking rather than someone publishing. Left checked, the run verifies, reports
+success and publishes nothing — a green run and no release, which is the one failure mode this
+workflow can produce without saying so.
 
 ## Checklist before a major
 
