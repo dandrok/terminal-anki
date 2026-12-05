@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Release automation
+
+A merge to `main` can now cut a release on its own. **Version** reads the Conventional Commit
+subjects since the last tag and picks the bump — `feat!:` major, `feat:` minor, `fix:` / `perf:`
+/ `revert:` patch, everything else nothing — then bumps `package.json`, commits `release:
+X.Y.Z`, tags, pushes, and dispatches **Release** at the tag. `node scripts/release-bump.ts`
+prints what the next merge would do. Nothing is released for a `docs:`, `chore:` or `ci:` commit,
+which is the point: a version nobody can observe is not worth minting.
+
+The dispatch path is unchanged and still there for the changes the prefixes do not describe — a
+dependency refresh, a version cut early.
+
+### Changed
+
+- **Releases are no longer gated on a hand-written changelog heading.** The GitHub release body
+  is generated from the merged pull requests and attributed to `github-actions[bot]`, so a
+  version can no longer be blocked — or quietly forgotten — because `CHANGELOG.md` lacked a
+  matching `## X.Y.Z` section. This file is still where prose belongs; it is just no longer
+  something a release can trip over. `scripts/release-notes.ts` stays, for printing a section on
+  demand rather than as a gate.
+- Workflow inputs reach the shell through `env:` rather than being interpolated into `run:`
+  blocks.
+
 ## 2.1.2
 
 ### Changed

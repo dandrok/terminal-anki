@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 /**
- * Print one release's section of CHANGELOG.md, for the GitHub release body.
+ * Print one release's section of CHANGELOG.md.
  *
  *   node scripts/release-notes.ts 2.2.0
  *
- * Exits non-zero when the section is missing or empty, which is what keeps the
- * release workflow honest: a version cannot be tagged before its notes exist.
+ * No longer part of the release path: the GitHub release body is generated
+ * from the merged pull requests, so a missing heading cannot block a publish.
+ * The script stays because CHANGELOG.md is still the place for prose, and
+ * copying one section out of it by hand is otherwise a scroll-and-select job.
+ *
+ * Exits non-zero when the section is missing or empty, which is what stops a
+ * half-written section being pasted somewhere as if it were finished.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
