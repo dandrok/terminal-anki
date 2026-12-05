@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { useStdout } from 'ink';
+import { useWindowSize } from 'ink';
 
 /** Below this width, the footer drops its labels and columns stack. */
 export const NARROW_COLUMNS = 72;
@@ -11,32 +10,15 @@ export interface TerminalSize {
 }
 
 /**
- * Live terminal dimensions.
+ * Live terminal dimensions, plus the layout decision derived from them.
  *
- * One hook, deliberately: the underlying `stdout.on('resize')` subscription is
- * easy to duplicate per component and then drift.
+ * Ink 8 supplies the measurement itself (`useWindowSize` subscribes to
+ * `stdout`'s resize event and falls back to 80x24 when stdout is a pipe), so
+ * the only thing left to own here is the narrow-width threshold. Keeping the
+ * threshold in one place is what stops the frame and the analytics charts from
+ * disagreeing about when the terminal counts as narrow.
  */
 export function useTerminalSize(): TerminalSize {
-  const { stdout } = useStdout();
-  const [size, setSize] = useState(() => ({
-    columns: stdout?.columns ?? 80,
-    rows: stdout?.rows ?? 24
-  }));
-
-  useEffect(() => {
-    if (!stdout) {
-      return;
-    }
-
-    const onResize = (): void => {
-      setSize({ columns: stdout.columns ?? 80, rows: stdout.rows ?? 24 });
-    };
-
-    stdout.on('resize', onResize);
-    return () => {
-      stdout.off('resize', onResize);
-    };
-  }, [stdout]);
-
-  return { ...size, isNarrow: size.columns < NARROW_COLUMNS };
+  const { columns, rows } = useWindowSize();
+  return { columns, rows, isNarrow: columns < NARROW_COLUMNS };
 }

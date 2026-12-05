@@ -63,7 +63,7 @@ the file format is unchanged and 1.x collections load as they are.
 | Themes           | none                                 | Four, previewed live before you commit            |
 | Writes per grade | full file rewrite, every time        | Batched; ~1s exposure on a hard kill              |
 
-Under the hood: Ink 7 and React 19, no classes anywhere, `core/` is pure and framework-free.
+Under the hood: Ink 8 and React 19, no classes anywhere, `core/` is pure and framework-free.
 See [Upgrading from 1.x](#upgrading-from-1x) for the two behaviour changes worth knowing.
 
 [↑ Contents](#contents)

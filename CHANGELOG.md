@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Ink 7 → 8, and the hand-rolled resize hook with it.** Ink 8 types `stdout` as a plain
+  `WritableStream` — `render()` now accepts any sink, not only a TTY — so `columns` and `rows`
+  are no longer guaranteed. Ink supplies `useWindowSize`, which measures the terminal and falls
+  back to 80x24 for a pipe, so `useTerminalSize` is now a threshold over it rather than its own
+  `resize` subscription. No screen had to change.
+- Remaining dependencies refreshed to their current releases: React 19.3, TypeScript 6.0 (not 7
+  — its native compiler has no API for `typescript-eslint` to type-check against), Vitest 5,
+  ESLint 10.16, Prettier 3.10. `string-width` stays on 8.x deliberately: that is the copy Ink 8
+  itself measures with, and two copies could disagree about a glyph's width and push a row out
+  of alignment.
+- `npm audit` reports no vulnerabilities; it previously reported `cross-spawn` and `zod` in the
+  lint toolchain.
+- `@types/node` tracks the 24.x line rather than 26.x. The declared engine floor is Node 24, and
+  typing against a newer runtime is how a Node 26-only API type-checks cleanly and then throws
+  for everyone on the floor.
+
 ## 2.1.1
 
 ### Added
