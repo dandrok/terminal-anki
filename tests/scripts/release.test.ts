@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nextVersion } from '../../scripts/next-version.js';
+import { bumpForCommits, bumpForSubject } from '../../scripts/release-bump.js';
 import { extractReleaseNotes } from '../../scripts/release-notes.js';
 
 describe('nextVersion', () => {
@@ -71,5 +72,53 @@ describe('extractReleaseNotes', () => {
 
   it('fails when the section is empty', () => {
     expect(() => extractReleaseNotes('## 3.0.0\n\n## 2.0.0\n\nOld.\n', '3.0.0')).toThrow(/empty/);
+  });
+});
+
+describe('bumpForSubject', () => {
+  it.each([
+    ['feat!: drop Node 22', 'major'],
+    ['feat(ui)!: rename the theme key', 'major'],
+    ['chore(deps)!: require ink 8', 'major'],
+    ['feat: custom study sessions', 'minor'],
+    ['feat(cli): add --json', 'minor'],
+    ['fix: blank frame on a resize race', 'patch'],
+    ['fix(storage): fsync the temp file', 'patch'],
+    ['perf(heatmap): halve the redraw', 'patch'],
+    ['revert: feat: custom study sessions', 'patch'],
+    ['docs: refresh the README', null],
+    ['chore(deps): bump ink', null],
+    ['ci: pin the npm client', null],
+    ['refactor: split the reducer', null],
+    ['test: cover the undo path', null],
+    ['release: 2.1.2', null],
+    ['Merge pull request #8 from dandrok/chore/deps-update', null]
+  ] as const)('reads %s as %s', (subject, expected) => {
+    expect(bumpForSubject(subject)).toBe(expected);
+  });
+
+  it('does not read a type out of prose', () => {
+    // The colon is what makes it a type. "fix the readme" is a sentence.
+    expect(bumpForSubject('fix the readme typo')).toBeNull();
+    expect(bumpForSubject('feat without a colon')).toBeNull();
+    expect(bumpForSubject('chore: fix feat docs')).toBeNull();
+  });
+});
+
+describe('bumpForCommits', () => {
+  it('releases nothing when no commit asks for one', () => {
+    expect(bumpForCommits([])).toBeNull();
+    expect(bumpForCommits(['docs: readme', 'chore(deps): ink 8', 'ci: cache'])).toBeNull();
+  });
+
+  it('takes the highest bump present, not the last', () => {
+    // One release is cumulative: a fix and a feature ship as one minor.
+    expect(bumpForCommits(['feat: a', 'fix: b'])).toBe('minor');
+    expect(bumpForCommits(['fix: b', 'feat: a'])).toBe('minor');
+    expect(bumpForCommits(['fix!: a', 'feat: b', 'fix: c'])).toBe('major');
+  });
+
+  it('ignores the commits that carry no bump', () => {
+    expect(bumpForCommits(['docs: a', 'fix: b', 'chore: c'])).toBe('patch');
   });
 });
