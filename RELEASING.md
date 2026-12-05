@@ -139,15 +139,29 @@ node scripts/release-notes.ts 2.1.1
 
 ## Doing it by hand
 
-The workflows listen for a tag, not for the bot, so a manual release is still possible — for a
-hotfix when Actions is unavailable, say:
+The workflows listen for a tag, not for the bot, so a release can also be started by pushing the
+tag yourself:
 
 ```bash
 npm version patch          # writes package.json, commits, tags
 git push origin main --follow-tags
 ```
 
-This skips the check suite and the provenance attestation, so prefer the workflow.
+A tag pushed by a person emits a real push event, so `Release` runs exactly as it does after the
+Version workflow: the same `verify` job, the same provenance-attested publish. This path skips
+only the bump decision and the automatic dispatch that starts it.
+
+If Actions itself is unavailable, none of that runs and pushing the tag publishes nothing. The
+only remaining route is `npm publish` from a machine with credentials, which skips the
+verification job and the provenance attestation — a last resort, after which the tag and the
+`package.json` bump still have to be pushed by hand so that the repository and npm agree.
+
+### When a release is interrupted
+
+`Version` pushes main and the tag atomically, so a rejected push leaves neither behind. Re-run
+it: the same version is recomputed from the same commits. If a tag exists but nothing was
+published, dispatch `Release` **at that tag** rather than re-running `Version`, which will stop
+because `HEAD` is already tagged.
 
 ## Checklist before a major
 

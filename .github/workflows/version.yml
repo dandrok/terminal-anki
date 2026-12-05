@@ -135,8 +135,11 @@ jobs:
         if: steps.next.outputs.skip != 'true'
         run: npm run check
 
+      # Fires only on an explicit dry run, and only when there is something to
+      # have tagged. `inputs.dry-run` is null on a push, so the automatic path
+      # never reaches it.
       - name: Stop before tagging
-        if: ${{ !inputs.dry-run && steps.next.outputs.skip != 'true' }}
+        if: ${{ inputs.dry-run && steps.next.outputs.skip != 'true' }}
         env:
           VERSION: ${{ steps.next.outputs.version }}
         run: echo "::notice::Dry run — $VERSION was not tagged."
@@ -144,6 +147,13 @@ jobs:
       # `npm version` writes package.json, commits and creates the tag. The
       # push is done separately so `--follow-tags` sends the tag too; this
       # repository never force-pushes main.
+      #
+      # `--atomic` makes main and the tag travel together or not at all. Without
+      # it a non-fast-forward on main is rejected while the tag ref is still
+      # accepted, which leaves a `vX.Y.Z` tag pointing at a commit nobody on
+      # main has seen — and `Release` then publishes it. If the push is rejected
+      # instead, nothing was pushed and the next releasable merge recomputes the
+      # same version, so there is nothing to retry here.
       #
       # The commit is authored as the repository owner, not as a bot: the
       # commit history is one person's, and a release commit is not the place
@@ -158,7 +168,7 @@ jobs:
           git config user.email \
             '46764643+dandrok@users.noreply.github.com'
           npm version "$VERSION" -m 'release: %s'
-          git push origin HEAD:main --follow-tags
+          git push --atomic origin HEAD:main --follow-tags
 
       # A tag pushed with GITHUB_TOKEN does not emit an event GitHub acts on,
       # so `Release` would sit idle. Dispatch it at the tag explicitly; the
