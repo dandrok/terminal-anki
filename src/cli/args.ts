@@ -1,3 +1,5 @@
+import type { InterfaceMode } from '../config/interface.js';
+
 export type Command = 'interactive' | 'study' | 'help' | 'version' | 'import' | 'export' | 'update';
 
 export interface ParsedArgs {
@@ -11,6 +13,16 @@ export interface ParsedArgs {
   tag?: string;
   /** Report what would happen and write nothing. */
   dryRun: boolean;
+  /**
+   * Interface asked for on this launch, if any.
+   *
+   * Undefined means "whatever the config says". This is a one-shot override and
+   * is deliberately never written back to `config.json` — see
+   * `resolveInterfaceMode` for why the direction of that matters.
+   */
+  interface?: InterfaceMode;
+  /** Set when the command line contradicts itself, e.g. `--tui --cli`. */
+  error?: string;
   unknown: string[];
 }
 
@@ -24,6 +36,22 @@ export interface ParsedArgs {
 function optionValue(argv: readonly string[], index: number): string | undefined {
   const value = argv[index];
   return value === undefined || value.startsWith('-') ? undefined : value;
+}
+
+/**
+ * Record a requested interface, refusing a contradictory pair.
+ *
+ * Refused rather than resolved last-wins: which one won would depend on the
+ * order two flags happened to be typed in, and the whole point of these two is
+ * that the user can tell which one is running.
+ */
+function applyInterfaceFlag(result: ParsedArgs, arg: string): void {
+  const requested: InterfaceMode = arg === '--tui' ? 'tui' : 'cli';
+  if (result.interface !== undefined && result.interface !== requested) {
+    result.error = '--tui and --cli cannot be used together';
+    return;
+  }
+  result.interface = requested;
 }
 
 /**
@@ -43,10 +71,10 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
     switch (arg) {
       case '--help':
       case '-h':
-        return { ...result, command: 'help', unknown: [] };
+        return { ...result, command: 'help', unknown: [], error: undefined };
       case '--version':
       case '-v':
-        return { ...result, command: 'version', unknown: [] };
+        return { ...result, command: 'version', unknown: [], error: undefined };
       case '--study':
       case '-s':
         result.command = 'study';
@@ -54,13 +82,17 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
       case '--dry-run':
         result.dryRun = true;
         continue;
+      case '--cli':
+      case '--tui':
+        applyInterfaceFlag(result, arg);
+        continue;
       case 'import':
       case 'export':
       case 'update':
-        // The first *bare* word, rather than `argv[0]`, so a leading flag does
-        // not hide the subcommand from the parser. Only an exact match counts,
-        // so a deck named "export.csv" is still just a file — it reaches the
-        // bare-word branch below and never this one.
+        // The first *bare* word, rather than `argv[0]`, so a leading flag such
+        // as `--tui` does not hide the subcommand from the parser. Only an
+        // exact match counts, so a deck named "export.csv" is still just a
+        // file — it reaches the bare-word branch below and never this one.
         if (result.command === 'interactive') {
           result.command = arg;
           continue;
@@ -123,11 +155,18 @@ Terminal Anki v${version} - flashcards with spaced repetition, in your terminal
 Usage:
   anki                       Start interactive mode
   anki --study, -s           Start directly in study mode
+  anki --cli                 Draw inline, keeping your scrollback (default)
+  anki --tui                 Take over the whole terminal, restore it on exit
   anki update                Install the latest published version
   anki import <file>         Import an Anki deck (.apkg) or text file (.csv/.txt)
   anki export <file>         Export your cards as an Anki-compatible text file
   anki --version, -v         Print the version
   anki --help, -h            Show this help message
+
+Interface:
+  --cli and --tui apply to this run only and are never written to config.json.
+  To make one the default, use the settings screen or set "interface" there.
+  The two flags cannot be combined.
 
 Update options:
   --dry-run                  Print the command instead of running it
@@ -150,7 +189,7 @@ Environment:
 
 Data:
   flashcards.json   Cards, session history, streaks, achievements
-  config.json       Theme, daily goal, session defaults
+  config.json       Theme, daily goal, session defaults, interface
   update.json       Last known published version, checked once a day
 `;
 }

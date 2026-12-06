@@ -2,6 +2,7 @@
 import { helpText, parseArgs, type ParsedArgs } from './args.js';
 import { showError } from '../ui/messages.js';
 import { APP_VERSION as version } from '../version.js';
+import type { InterfaceMode } from '../config/interface.js';
 
 /**
  * Interactive mode only.
@@ -10,7 +11,10 @@ import { APP_VERSION as version } from '../version.js';
  * `--version` never load them: they cost roughly 200ms (~53ms without, ~260ms
  * with). `tests/cli/startup-budget.test.ts` fails if a static import creeps in.
  */
-async function runInteractive(studyOnly: boolean): Promise<number> {
+async function runInteractive(
+  studyOnly: boolean,
+  requested: InterfaceMode | undefined
+): Promise<number> {
   if (!process.stdin.isTTY) {
     showError('Terminal Anki needs an interactive terminal. Try `anki --help`.');
     return 1;
@@ -27,7 +31,10 @@ async function runInteractive(studyOnly: boolean): Promise<number> {
   installFlushOnSignal(store);
 
   try {
-    await start(store, studyOnly ? 'study' : 'menu');
+    // The requested interface travels in, not through the config file: `start`
+    // resolves it against the stored preference and decides the screen mode,
+    // but nothing on this path ever writes settings.
+    await start(store, studyOnly ? 'study' : 'menu', { interface: requested });
   } finally {
     store.dispose();
   }
@@ -122,6 +129,14 @@ async function main(): Promise<number> {
     return 1;
   }
 
+  // A contradictory command line is reported before anything runs, so it can
+  // never be mistaken for "one of them quietly won".
+  if (args.error !== undefined) {
+    showError(args.error);
+    console.log(helpText(version));
+    return 1;
+  }
+
   switch (command) {
     case 'help':
       console.log(helpText(version));
@@ -131,14 +146,14 @@ async function main(): Promise<number> {
       await reportKnownUpdate(version);
       return 0;
     case 'study':
-      return runInteractive(true);
+      return runInteractive(true, args.interface);
     case 'import':
     case 'export':
       return runTransfer(args);
     case 'update':
       return runSelfUpdate(args);
     case 'interactive':
-      return runInteractive(false);
+      return runInteractive(false, args.interface);
   }
 }
 

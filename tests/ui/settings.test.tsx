@@ -21,7 +21,15 @@ const RETURN = String.fromCharCode(13);
  * these tests used a fixed number of `j` presses and adding a setting pointed
  * them at the wrong row without failing.
  */
-const FIELD_ORDER = ['Theme', 'Images', 'Daily goal', 'History span', 'Session size', 'Card order'];
+const FIELD_ORDER = [
+  'Theme',
+  'Images',
+  'Daily goal',
+  'History span',
+  'Session size',
+  'Card order',
+  'Interface'
+];
 
 /** The cursor marker sits at the start of the highlighted row. */
 function selectedRow(frame: string): string | undefined {
@@ -191,6 +199,38 @@ describe('Settings', () => {
         await press(`${'j'.repeat(FIELD_ORDER.indexOf('Daily goal'))}lll`);
         expect(selectedRow(frame())).toBe('Daily goal');
         expect(frame()).toContain(`${DEFAULT_CONFIG.dailyGoal + 15} cards a day`);
+      }
+    );
+  });
+
+  it('shows the interface as behaviour, not as jargon', async () => {
+    await withRender(
+      withConfigContext(<Settings onBack={vi.fn()} />, DEFAULT_CONFIG),
+      ({ frame }) => {
+        // "cli" alone does not say what will happen to the terminal, so the row
+        // spells it out — and the default has to be today's behaviour.
+        expect(frame()).toContain('cli · inline');
+      }
+    );
+  });
+
+  it('stages a change of interface and writes it on save', async () => {
+    const update = vi.fn();
+    await withRender(
+      withConfigContext(<Settings onBack={vi.fn()} />, DEFAULT_CONFIG, update),
+      async ({ frame, press }) => {
+        await downTo('Interface', press, frame);
+        await press('l');
+        expect(frame()).toContain('tui · fullscreen');
+        expect(frame()).toContain('unsaved');
+        expect(update).not.toHaveBeenCalled();
+
+        await press('h');
+        expect(frame()).toContain('cli · inline');
+
+        await press('l');
+        await press(RETURN);
+        expect(update.mock.calls[0][0]).toMatchObject({ interface: 'tui' });
       }
     );
   });

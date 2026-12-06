@@ -31,6 +31,62 @@ describe('parseArgs', () => {
     });
   });
 
+  describe('interface', () => {
+    it('asks for nothing when no flag is given', () => {
+      // Undefined, not 'cli': the parser must not decide, or the stored
+      // preference would never be consulted.
+      expect(parseArgs([]).interface).toBeUndefined();
+    });
+
+    it.each([
+      ['--cli', 'cli'],
+      ['--tui', 'tui']
+    ])('records %s as %s', (flag, expected) => {
+      expect(parseArgs([flag]).interface).toBe(expected);
+    });
+
+    it('accepts the same flag twice', () => {
+      expect(parseArgs(['--tui', '--tui'])).toMatchObject({ interface: 'tui' });
+      expect(parseArgs(['--tui', '--tui']).error).toBeUndefined();
+    });
+
+    it('refuses both at once rather than letting the last one win', () => {
+      // Last-wins would make the result depend on the order two flags happened
+      // to be typed, and the point of these two is that the user can tell
+      // which one is running.
+      for (const argv of [
+        ['--tui', '--cli'],
+        ['--cli', '--tui']
+      ]) {
+        const args = parseArgs(argv);
+        expect(args.error).toBe('--tui and --cli cannot be used together');
+        expect(args.unknown).toEqual([]);
+      }
+    });
+
+    it('composes with study and with a subcommand', () => {
+      expect(parseArgs(['--tui', '--study'])).toMatchObject({ command: 'study', interface: 'tui' });
+      expect(parseArgs(['--cli', 'import', 'd.csv'])).toMatchObject({
+        command: 'import',
+        file: 'd.csv',
+        interface: 'cli'
+      });
+    });
+
+    it('lets help win over a contradictory pair', () => {
+      // Asking for help is never a failure, even if the rest of the line is.
+      expect(parseArgs(['--tui', '--cli', '--help'])).toMatchObject({ command: 'help' });
+      expect(parseArgs(['--tui', '--cli', '--help']).error).toBeUndefined();
+    });
+
+    it('does not treat an interface flag as a file', () => {
+      expect(parseArgs(['import', '--tui', 'deck.csv'])).toMatchObject({
+        command: 'import',
+        file: 'deck.csv'
+      });
+    });
+  });
+
   describe('subcommands', () => {
     it.each(['import', 'export'])('recognises %s with a file', name => {
       expect(parseArgs([name, 'deck.csv'])).toMatchObject({ command: name, file: 'deck.csv' });

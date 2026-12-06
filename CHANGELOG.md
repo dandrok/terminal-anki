@@ -14,6 +14,16 @@
   the documented shape — is silence rather than a complaint nobody can act on. Off in
   tests, in CI, and under `NO_UPDATE_NOTIFIER` / `TERMINAL_ANKI_NO_UPDATE_CHECK`.
 
+- **`--cli` and `--tui`, and an `interface` setting behind them.** One Ink interface drawn
+  two ways: `cli` renders inline and leaves the scrollback alone, `tui` renders on the
+  alternate screen and restores the terminal on exit. The flag applies to one run and is
+  **never written back** — the default lives in `config.json` as `"interface": "cli" |
+  "tui"` and in **Settings → Interface**. `cli` is the default because it is what every
+  earlier version did, so upgrading cannot change what somebody's terminal does. Asking for
+  both flags is an error rather than last-one-wins. What `cli` means here is *inline*, not
+  the line-oriented scriptable sense of the word: `docs/BACKLOG.md` records that distinction,
+  the naming problem it leaves behind, and what a real CLI front end would take.
+
 ### Fixed
 
 - **`anki --dry-run import deck.csv` was rejected as an unknown option.** A subcommand was

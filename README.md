@@ -31,6 +31,7 @@ anki
 - [Images on cards](#images-on-cards)
 - [Settings](#settings)
 - [CLI](#cli)
+  - [Choosing the interface](#choosing-the-interface)
   - [Updating](#updating)
   - [Importing a shared deck](#importing-a-shared-deck)
   - [Text files](#text-files)
@@ -186,6 +187,11 @@ and rows all recolour, so you are looking at the actual result rather than a swa
 | History span | 15 weeks      | How far back the grid reaches.                          |
 | Session size | all due cards | Which row is preselected when you start studying.       |
 | Card order   | shuffled      | Whether a session takes its cards in order or shuffled. |
+| Interface    | cli · inline  | Inline, or fullscreen on the alternate buffer.          |
+
+`Interface` is the one setting here that only takes effect on the next launch: a running
+frame cannot move itself onto the alternate screen. The `--cli` / `--tui` flags below
+override it for a single run and are never saved.
 
 Themes use Ink colour **names**, not hex, so your terminal's own colour scheme still applies.
 
@@ -196,8 +202,10 @@ Themes use Ink colour **names**, not hex, so your terminal's own colour scheme s
 ## CLI
 
 ```bash
-anki                      # interactive
+anki                      # interactive, inline
 anki --study              # jump straight into due cards
+anki --tui                # take over the whole terminal, this run only
+anki --cli                # draw inline, this run only
 anki update               # install the latest published version
 anki update --dry-run     # show the command, run nothing
 anki import deck.apkg     # import a deck downloaded from AnkiWeb
@@ -206,6 +214,29 @@ anki export deck.csv      # export your cards for Anki
 anki --version
 anki --help
 ```
+
+### Choosing the interface
+
+There is one interface, drawn two ways:
+
+| Flag    | Screen                                                                  |
+| ------- | ----------------------------------------------------------------------- |
+| `--cli` | Inline. The frame is part of the normal flow and your scrollback stays. |
+| `--tui` | Alternate screen. The app owns the terminal and restores it on exit.    |
+
+They are not two programs, and neither unlocks anything: every screen and every key is
+identical. `--cli` is what the app has always done, so it is the default and an upgrade
+never changes what your terminal does.
+
+**A flag applies to this run and is never saved.** To make one the default, use
+**Settings → Interface**, or edit `config.json`:
+
+```json
+{ "interface": "tui" }
+```
+
+`--cli` and `--tui` cannot be combined. Asking for both is an error rather than
+last-one-wins, because the point of the flag is knowing which one you got.
 
 ### Updating
 
@@ -287,11 +318,11 @@ optimising the 7% of startup that is ours.
 
 Three files, in one directory:
 
-| File              | Holds                                         |
-| ----------------- | --------------------------------------------- |
-| `flashcards.json` | Cards, session history, streaks, achievements |
-| `config.json`     | Theme, daily goal, session defaults           |
-| `update.json`     | Last known published version, one-day cache   |
+| File              | Holds                                            |
+| ----------------- | ------------------------------------------------ |
+| `flashcards.json` | Cards, session history, streaks, achievements    |
+| `config.json`     | Theme, daily goal, session defaults, interface   |
+| `update.json`     | Last known published version, checked once a day |
 
 Separate on purpose: they have different write cadence and different blast radius. A settings
 file mangled by hand must never be able to take the collection down with it. `update.json` is
@@ -482,7 +513,7 @@ and "no import cycles".
 
 ### Testing
 
-1157 tests, ~96% statement coverage on the non-presentational code.
+1190 tests, ~96% statement coverage on the non-presentational code.
 
 - **Pure functions** — `core/`, `config/` and `ui/charts/` are tested directly.
 - **The store** is driven with no renderer at all: batching, write-through, undo depth.
