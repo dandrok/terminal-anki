@@ -1,4 +1,4 @@
-export type Command = 'interactive' | 'study' | 'help' | 'version' | 'import' | 'export';
+export type Command = 'interactive' | 'study' | 'help' | 'version' | 'import' | 'export' | 'update';
 
 export interface ParsedArgs {
   command: Command;
@@ -56,9 +56,12 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
         continue;
       case 'import':
       case 'export':
-        // Only as the first word, so a deck named "export.csv" cannot change
-        // what the command does.
-        if (index === 0) {
+      case 'update':
+        // The first *bare* word, rather than `argv[0]`, so a leading flag does
+        // not hide the subcommand from the parser. Only an exact match counts,
+        // so a deck named "export.csv" is still just a file — it reaches the
+        // bare-word branch below and never this one.
+        if (result.command === 'interactive') {
           result.command = arg;
           continue;
         }
@@ -101,8 +104,9 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
       unknown.push(arg);
       continue;
     }
-    // The first bare word after a subcommand is the file.
-    if (result.file === undefined && result.command !== 'interactive') {
+    // Only the two file subcommands take a bare word. `anki update extra` is a
+    // mistake worth reporting rather than a file called "extra".
+    if (result.file === undefined && (result.command === 'import' || result.command === 'export')) {
       result.file = arg;
       continue;
     }
@@ -119,10 +123,14 @@ Terminal Anki v${version} - flashcards with spaced repetition, in your terminal
 Usage:
   anki                       Start interactive mode
   anki --study, -s           Start directly in study mode
+  anki update                Install the latest published version
   anki import <file>         Import an Anki deck (.apkg) or text file (.csv/.txt)
   anki export <file>         Export your cards as an Anki-compatible text file
   anki --version, -v         Print the version
   anki --help, -h            Show this help message
+
+Update options:
+  --dry-run                  Print the command instead of running it
 
 Import options:
   --front <n>                1-based field holding the question (default 1)
@@ -138,9 +146,11 @@ Keys:
 Environment:
   TERMINAL_ANKI_DATA_DIR     Directory for flashcards.json and config.json
   XDG_DATA_HOME              Used when the override is unset
+  TERMINAL_ANKI_NO_UPDATE_CHECK  Skip the update check
 
 Data:
   flashcards.json   Cards, session history, streaks, achievements
   config.json       Theme, daily goal, session defaults
+  update.json       Last known published version, checked once a day
 `;
 }

@@ -33,12 +33,15 @@ const FILES = sourceFiles(SRC);
  * learning rules be tested without a terminal or a filesystem.
  */
 const RULES: [layer: string, forbidden: RegExp][] = [
-  ['core', /^(state|storage|config|ui|cli)\//],
+  ['core', /^(state|storage|config|update|ui|cli)\//],
   ['state', /^(ui|cli)\//],
   ['storage', /^(state|cli)\//],
   ['config', /^(state|storage|cli)\//],
+  // The update path may reach `core/` and `storage/`, but it must not know
+  // what the interface looks like: the banner decides how to say it.
+  ['update', /^(state|ui|cli)\//],
   ['ui', /^cli\//],
-  ['types', /^(core|state|storage|config|ui|cli)\//]
+  ['types', /^(core|state|storage|config|update|ui|cli)\//]
 ];
 
 describe('layering', () => {

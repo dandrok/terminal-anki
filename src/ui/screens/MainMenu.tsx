@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Layout } from '../components/Layout.js';
 import { SelectList, type SelectItem } from '../components/SelectList.js';
+import { UpdateBanner } from '../components/UpdateBanner.js';
 import { MENU_CONTROLS } from '../controls.js';
 import { useScreenInput } from '../hooks/useScreenInput.js';
 import { useHelp } from '../hooks/useHelp.js';
 import { useAppState } from '../hooks/useStore.js';
+import { useUpdateCheck } from '../hooks/useUpdateCheck.js';
 import { selectExtendedStats } from '../../state/selectors.js';
 import type { Screen } from './Screen.js';
 
@@ -51,6 +53,9 @@ export function MainMenu({ onSelect, onQuit }: MainMenuProps) {
   const [index, setIndex] = useState(0);
   const { isHelpOpen, toggleHelp } = useHelp();
   const stats = selectExtendedStats(useAppState());
+  // Only the menu asks. Somebody who launched straight into studying asked to
+  // study, and a line about npm at the bottom of that screen is noise.
+  const update = useUpdateCheck();
 
   // The root screen has nowhere to go back to, so esc quits like q.
   useScreenInput({ isHelpOpen, toggleHelp, onQuit });
@@ -74,6 +79,7 @@ export function MainMenu({ onSelect, onQuit }: MainMenuProps) {
         onSelect={onSelect}
         isActive={!isHelpOpen}
       />
+      {update === null ? null : <UpdateBanner latestVersion={update.latestVersion} />}
     </Layout>
   );
 }

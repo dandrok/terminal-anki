@@ -1,10 +1,7 @@
 #!/usr/bin/env node
-import { createRequire } from 'node:module';
 import { helpText, parseArgs, type ParsedArgs } from './args.js';
 import { showError } from '../ui/messages.js';
-
-const require = createRequire(import.meta.url);
-const { version } = require('../../package.json') as { version: string };
+import { APP_VERSION as version } from '../version.js';
 
 /**
  * Interactive mode only.
@@ -78,6 +75,43 @@ async function runTransfer(args: ParsedArgs): Promise<number> {
   return result.code;
 }
 
+/**
+ * Run the self-update command.
+ *
+ * Loaded on demand like `transfer`, so `--help` never pays for the registry
+ * client or `node:child_process`.
+ */
+async function runSelfUpdate(args: ParsedArgs): Promise<number> {
+  const { runUpdate } = await import('./update.js');
+  const { code } = await runUpdate(args, { currentVersion: version });
+  return code;
+}
+
+/**
+ * Mention a newer version on `--version`, if one is already known.
+ *
+ * Reads the cache and nothing else: no request, so this stays as fast as
+ * printing a number and still works offline. Written to stderr, so anything
+ * parsing stdout still gets exactly one version string and nothing else.
+ */
+async function reportKnownUpdate(currentVersion: string): Promise<void> {
+  try {
+    const [{ createUpdateCache }, { knownUpdate, shouldCheckForUpdates }] = await Promise.all([
+      import('../storage/update-cache.js'),
+      import('../update/check.js')
+    ]);
+    if (!shouldCheckForUpdates()) {
+      return;
+    }
+    const update = knownUpdate(createUpdateCache().read(), currentVersion);
+    if (update !== null) {
+      process.stderr.write(`Update available: ${update.latestVersion} (run \`anki update\`)\n`);
+    }
+  } catch {
+    // A hint about an update is never worth failing `--version` over.
+  }
+}
+
 async function main(): Promise<number> {
   const args = parseArgs(process.argv.slice(2));
   const { command, unknown } = args;
@@ -94,12 +128,15 @@ async function main(): Promise<number> {
       return 0;
     case 'version':
       console.log(version);
+      await reportKnownUpdate(version);
       return 0;
     case 'study':
       return runInteractive(true);
     case 'import':
     case 'export':
       return runTransfer(args);
+    case 'update':
+      return runSelfUpdate(args);
     case 'interactive':
       return runInteractive(false);
   }

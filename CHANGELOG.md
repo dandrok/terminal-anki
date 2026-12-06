@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Added
+
+- **`anki update`, and a notice when a newer version exists.** The command asks the
+  registry, infers how this copy was installed from the path the running file came from
+  (npm, pnpm, yarn, bun, a one-off `npx` run, a git checkout) and runs the matching command;
+  `--dry-run` prints it instead. The main menu shows a muted `[update]` line, and
+  `--version` mentions one on **stderr** so stdout stays a bare version number. The answer
+  is cached in `update.json` with a 24h TTL, the check starts after the first frame and
+  never blocks anything, and every failure — offline, a 500, a timeout, a body that is not
+  the documented shape — is silence rather than a complaint nobody can act on. Off in
+  tests, in CI, and under `NO_UPDATE_NOTIFIER` / `TERMINAL_ANKI_NO_UPDATE_CHECK`.
+
+### Fixed
+
+- **`anki --dry-run import deck.csv` was rejected as an unknown option.** A subcommand was
+  only recognised at `argv[0]`, so any leading flag hid it and its arguments were then
+  reported as unknown. Subcommands are now the first *bare* word — an exact match only, so a
+  deck named `export.csv` still behaves as a file.
+
 ### Release automation
 
 A merge to `main` can now cut a release on its own. **Version** reads the Conventional Commit
