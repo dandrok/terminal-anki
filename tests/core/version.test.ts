@@ -65,9 +65,8 @@ describe('isNewerVersion', () => {
     expect(isNewerVersion('2.2.0-1', '2.2.0-alpha')).toBe(false);
   });
 
-  it('orders long numeric identifiers by length, not by value', () => {
-    // Digit length first, as §11 says. `Number()` would round both of these to
-    // the same float and call them equal.
+  it('orders numeric identifiers without converting them to Number', () => {
+    // Digit length first, as §11 says: 2 before 10, not after it.
     expect(isNewerVersion('2.2.0-2', '2.2.0-10')).toBe(false);
     expect(isNewerVersion('2.2.0-10', '2.2.0-9')).toBe(true);
     expect(isNewerVersion('2.2.0-10000000000000000000000', '2.2.0-9999999999999999999999')).toBe(
@@ -76,6 +75,11 @@ describe('isNewerVersion', () => {
     expect(isNewerVersion('2.2.0-9999999999999999999999', '2.2.0-10000000000000000000000')).toBe(
       false
     );
+    // The same length, and Number() maps both to 9007199254740992 — so a
+    // value comparison calls these equal and misses the newer one.
+    expect(Number('9007199254740993')).toBe(Number('9007199254740992'));
+    expect(isNewerVersion('2.2.0-9007199254740993', '2.2.0-9007199254740992')).toBe(true);
+    expect(isNewerVersion('2.2.0-9007199254740992', '2.2.0-9007199254740993')).toBe(false);
   });
 
   it('treats a stable release as newer than its own prerelease', () => {
