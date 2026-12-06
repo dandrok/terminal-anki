@@ -30,7 +30,8 @@ describe('normalizeConfig', () => {
       heatmapWeeks: 8,
       defaultSessionLength: 25,
       shuffle: false,
-      images: 'kitty' as const
+      images: 'kitty' as const,
+      interface: 'tui' as const
     };
     expect(normalizeConfig(config)).toEqual(config);
   });
@@ -43,6 +44,23 @@ describe('normalizeConfig', () => {
 
   it.each(['auto', 'kitty', 'external', 'off'])('accepts the image mode %j', images => {
     expect(normalizeConfig({ images }).images).toBe(images);
+  });
+
+  it.each(['cli', 'tui'])('accepts the interface %j', mode => {
+    expect(normalizeConfig({ interface: mode }).interface).toBe(mode);
+  });
+
+  it('falls back on an interface it does not know', () => {
+    // A hand-edited file naming an interface from some future release must not
+    // stop the app from starting.
+    expect(normalizeConfig({ interface: 'gui' }).interface).toBe(DEFAULT_CONFIG.interface);
+    expect(normalizeConfig({ interface: 42 }).interface).toBe(DEFAULT_CONFIG.interface);
+  });
+
+  it('defaults to inline rendering, not fullscreen', () => {
+    // Today's behaviour, so an upgrade never starts taking over somebody's
+    // terminal unannounced.
+    expect(DEFAULT_CONFIG.interface).toBe('cli');
   });
 
   it('falls back on an image mode it does not know', () => {

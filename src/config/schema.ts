@@ -1,6 +1,7 @@
 import { DEFAULT_THEME_ID, THEME_IDS, type ThemeId } from '../ui/theme/palette.js';
 import { DEFAULT_DAILY_GOAL, HEATMAP_WEEKS } from '../ui/charts/heatmap.js';
 import type { ImageMode } from '../ui/images/detect.js';
+import { DEFAULT_INTERFACE, isInterfaceMode, type InterfaceMode } from './interface.js';
 
 /** Bumped only when an old config can no longer be read as-is. */
 export const CONFIG_VERSION = 1;
@@ -24,6 +25,13 @@ export interface AppConfig {
    * The other values exist so that guess can be overruled.
    */
   images: ImageMode;
+  /**
+   * Which screen discipline the application starts in.
+   *
+   * A *default*, not a launch option: `--cli` and `--tui` override it for one
+   * run and are never written here. Set it from the settings screen or by hand.
+   */
+  interface: InterfaceMode;
 }
 
 export const DEFAULT_CONFIG: AppConfig = {
@@ -35,7 +43,8 @@ export const DEFAULT_CONFIG: AppConfig = {
   heatmapWeeks: HEATMAP_WEEKS,
   defaultSessionLength: null,
   shuffle: true,
-  images: 'auto'
+  images: 'auto',
+  interface: DEFAULT_INTERFACE
 };
 
 /** Inclusive bounds, also used by the settings screen to step each value. */
@@ -102,7 +111,11 @@ export function normalizeConfig(input: unknown): AppConfig {
     shuffle: typeof raw.shuffle === 'boolean' ? raw.shuffle : DEFAULT_CONFIG.shuffle,
     images: IMAGE_MODES.includes(raw.images as ImageMode)
       ? (raw.images as ImageMode)
-      : DEFAULT_CONFIG.images
+      : DEFAULT_CONFIG.images,
+    // A hand-edited file naming an interface that no longer exists must not
+    // stop the app starting, so an unknown value falls back like every other
+    // field rather than being rejected outright.
+    interface: isInterfaceMode(raw.interface) ? raw.interface : DEFAULT_CONFIG.interface
   };
 }
 

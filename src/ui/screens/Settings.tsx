@@ -15,6 +15,7 @@ import {
   withConfig,
   type AppConfig
 } from '../../config/schema.js';
+import { INTERFACE_MODES, type InterfaceMode } from '../../config/interface.js';
 import { describeSupport, resolveImageSupport } from '../images/detect.js';
 import { useImages } from '../hooks/useImages.js';
 import { plural } from '../format.js';
@@ -25,7 +26,8 @@ const FIELDS = [
   'dailyGoal',
   'heatmapWeeks',
   'defaultSessionLength',
-  'shuffle'
+  'shuffle',
+  'interface'
 ] as const;
 type Field = (typeof FIELDS)[number];
 
@@ -35,7 +37,8 @@ const LABELS: Record<Field, string> = {
   dailyGoal: 'Daily goal',
   heatmapWeeks: 'History span',
   defaultSessionLength: 'Session size',
-  shuffle: 'Card order'
+  shuffle: 'Card order',
+  interface: 'Interface'
 };
 
 const HINTS: Record<Field, string> = {
@@ -44,7 +47,11 @@ const HINTS: Record<Field, string> = {
   dailyGoal: 'Cards in a day that fills a square on the activity grid',
   heatmapWeeks: 'How far back the activity grid reaches',
   defaultSessionLength: 'Offered first when you start studying',
-  shuffle: 'Whether a session takes its cards in order or shuffled'
+  shuffle: 'Whether a session takes its cards in order or shuffled',
+  // "next launch" is the honest part: the running frame cannot move itself
+  // into the alternate buffer, and pretending otherwise would be a lie the
+  // user only discovers after quitting.
+  interface: 'cli draws inline and keeps your scrollback; tui takes over — next launch'
 };
 
 const SETTINGS_CONTROLS: Control[] = screenControls([
@@ -62,6 +69,17 @@ const IMAGE_LABELS: Record<(typeof IMAGE_MODES)[number], string> = {
   kitty: 'kitty protocol',
   external: 'coloured blocks',
   off: 'filenames only'
+};
+
+/**
+ * Read as behaviour, not as jargon.
+ *
+ * "cli" and "tui" are the words people reach for, but neither says what will
+ * happen to their terminal, so the row says it in the 16 columns it reserves.
+ */
+const INTERFACE_LABELS: Record<InterfaceMode, string> = {
+  cli: 'cli · inline',
+  tui: 'tui · fullscreen'
 };
 
 /**
@@ -151,6 +169,13 @@ export function Settings({ onBack }: SettingsProps) {
       case 'shuffle':
         commit(withConfig(current, { shuffle: !current.shuffle }));
         break;
+      case 'interface': {
+        const at = INTERFACE_MODES.indexOf(current.interface);
+        const next =
+          INTERFACE_MODES[(at + delta + INTERFACE_MODES.length) % INTERFACE_MODES.length];
+        commit(withConfig(current, { interface: next }));
+        break;
+      }
     }
   };
 
@@ -191,7 +216,8 @@ export function Settings({ onBack }: SettingsProps) {
     heatmapWeeks: plural(draft.heatmapWeeks, 'week'),
     defaultSessionLength:
       draft.defaultSessionLength === null ? 'all due cards' : `${draft.defaultSessionLength} cards`,
-    shuffle: draft.shuffle ? 'shuffled' : 'as listed'
+    shuffle: draft.shuffle ? 'shuffled' : 'as listed',
+    interface: INTERFACE_LABELS[draft.interface]
   };
 
   return (
