@@ -36,14 +36,32 @@ describe('detectInstallMethod', () => {
   it.each([
     ['/home/me/.npm/_npx/abc123/node_modules/terminal-anki/dist/cli/main.js', 'npx'],
     ['/home/me/.local/share/pnpm/pnpm-dlx/abc/node_modules/terminal-anki/dist/cli/main.js', 'npx'],
-    // pnpm v10 unpacks `pnpm dlx` here instead, and the path still contains
-    // `/pnpm/` — so it read as a pnpm *global* install and was replaced by one.
+    // pnpm v10 unpacks `pnpm dlx` into the cache instead, and that path also
+    // contains `/pnpm/` — so it read as a pnpm *global* install and was
+    // replaced by one.
     ['/home/me/.cache/pnpm/dlx/abc/node_modules/terminal-anki/dist/cli/main.js', 'npx'],
     ['/home/me/.bun/install/cache/bunx-abc/node_modules/terminal-anki/dist/cli/main.js', 'npx']
   ])('treats %s as a one-off run', (entryPath, kind) => {
     const method = detect(entryPath);
     expect(method.kind).toBe(kind);
     expect(method.display).toContain('terminal-anki@latest');
+  });
+
+  it('does not treat any directory named dlx as the pnpm cache', () => {
+    // Only the `pnpm/dlx` pair is a cache layout. A project that happens to
+    // live under ~/dlx is an ordinary install and must stay upgradable.
+    const method = detect('/home/me/dlx/terminal-anki/node_modules/terminal-anki/dist/cli/main.js');
+    expect(method.kind).toBe('npm');
+  });
+
+  it('still classifies a bun global install under a directory named dlx as bun', () => {
+    // The configured root is a statement of fact, so it is consulted before the
+    // path heuristics — otherwise this install would only ever be described to
+    // the user instead of updated.
+    const method = detect('/home/me/dlx/bun/bin/anki', {
+      BUN_INSTALL_GLOBAL_DIR: '/home/me/dlx/bun'
+    });
+    expect(method.kind).toBe('bun');
   });
 
   it('does not confuse a bun one-off with a bun global install', () => {

@@ -92,10 +92,12 @@ function isEphemeralRun(resolved: string, env: NodeJS.ProcessEnv): boolean {
     resolved.includes('/_npx/') ||
     resolved.includes('/pnpm-dlx/') ||
     // pnpm v10 unpacks `pnpm dlx` into `<cacheDir>/dlx/<hash>` instead of the
-    // older `pnpm-dlx` directory, and that cache normally sits under a path
-    // containing `/pnpm/` — so without this it reads as a pnpm *global* install
-    // and gets replaced by one, turning a one-off run into a permanent install.
-    resolved.includes('/dlx/') ||
+    // older `pnpm-dlx` directory, and that cache sits under `pnpm/` — so
+    // without this it reads as a pnpm *global* install and gets replaced by
+    // one, turning a one-off run into a permanent install. Matched as the
+    // `pnpm/dlx` pair, not a bare `/dlx/`: that would also swallow a perfectly
+    // ordinary install living under a directory somebody named `dlx`.
+    resolved.includes('/pnpm/dlx/') ||
     resolved.includes('/bunx/') ||
     // `bunx` unpacks into bun's own cache rather than a bunx-named directory,
     // for the same reason as above.
@@ -104,19 +106,27 @@ function isEphemeralRun(resolved: string, env: NodeJS.ProcessEnv): boolean {
   );
 }
 
-function byInstallPath(resolved: string, env: NodeJS.ProcessEnv): GlobalManager | undefined {
-  // The configured Bun directory is checked first because it is a statement of
-  // fact, where the markers below are inference from a path: a Bun global root
-  // is wherever the user pointed it, and may itself contain `/pnpm/` or
-  // `/yarn/`.
+/**
+ * Whether the entry point sits inside the configured Bun global root.
+ *
+ * Checked before every path heuristic, because it is a statement of fact where
+ * those are inference: a Bun root is wherever the user pointed it, and may
+ * legitimately live under a directory called `dlx` or somewhere the markers
+ * would read as `/pnpm/`.
+ */
+function isInsideBunGlobalDir(
+  resolved: string,
+  env: NodeJS.ProcessEnv,
+  resolve: (target: string) => string
+): boolean {
   const bunGlobal = env.BUN_INSTALL_GLOBAL_DIR?.trim();
-  if (bunGlobal !== undefined && bunGlobal !== '') {
-    const prefix = `${realpath(bunGlobal).replace(/\/+$/, '')}/`;
-    if (resolved.startsWith(prefix)) {
-      return 'bun';
-    }
+  if (bunGlobal === undefined || bunGlobal === '') {
+    return false;
   }
+  return resolved.startsWith(`${resolve(bunGlobal).replace(/\/+$/, '')}/`);
+}
 
+function byInstallPath(resolved: string): GlobalManager | undefined {
   const marker = INSTALL_PATH_MARKERS.find(entry => resolved.includes(entry.fragment));
   if (marker !== undefined) {
     return marker.manager;
@@ -158,6 +168,13 @@ export function detectInstallMethod(options: DetectOptions = {}): InstallMethod 
     };
   }
 
+  // Before the heuristics: a Bun global root that happens to sit under a
+  // directory named `dlx`, or inside something the markers read as `/pnpm/`,
+  // is still a real install and has to be updated rather than merely described.
+  if (isInsideBunGlobalDir(resolved, env, resolve)) {
+    return globalAdd('bun');
+  }
+
   if (isEphemeralRun(resolved, env)) {
     return {
       kind: 'npx',
@@ -166,7 +183,6 @@ export function detectInstallMethod(options: DetectOptions = {}): InstallMethod 
     };
   }
 
-  const detected =
-    byInstallPath(resolved, env) ?? byUserAgent(env.npm_config_user_agent ?? '') ?? 'npm';
+  const detected = byInstallPath(resolved) ?? byUserAgent(env.npm_config_user_agent ?? '') ?? 'npm';
   return globalAdd(detected);
 }
