@@ -14,6 +14,16 @@ export const DATA_FILE_NAME = 'flashcards.json';
 export const CONFIG_FILE_NAME = 'config.json';
 
 /**
+ * The update check's memory, in its own file.
+ *
+ * Not in `config.json`: that file is somebody's settings, hand-editable on
+ * purpose and previewed on the settings screen. This is a machine-written
+ * cache with a one-day lifetime — mixing the two would mean a settings save
+ * could race the check, and a cache could end up looking like a preference.
+ */
+export const UPDATE_FILE_NAME = 'update.json';
+
+/**
  * Directory the application stores its data in.
  *
  * Resolution order: an explicit `TERMINAL_ANKI_DATA_DIR`, then
@@ -39,6 +49,10 @@ export function resolveDataFile(env: NodeJS.ProcessEnv = process.env): string {
 
 export function resolveConfigFile(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(resolveDataDir(env), CONFIG_FILE_NAME);
+}
+
+export function resolveUpdateFile(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(resolveDataDir(env), UPDATE_FILE_NAME);
 }
 
 /**

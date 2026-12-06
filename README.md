@@ -31,6 +31,7 @@ anki
 - [Images on cards](#images-on-cards)
 - [Settings](#settings)
 - [CLI](#cli)
+  - [Updating](#updating)
   - [Importing a shared deck](#importing-a-shared-deck)
   - [Text files](#text-files)
 - [Your data](#your-data)
@@ -197,12 +198,28 @@ Themes use Ink colour **names**, not hex, so your terminal's own colour scheme s
 ```bash
 anki                      # interactive
 anki --study              # jump straight into due cards
+anki update               # install the latest published version
+anki update --dry-run     # show the command, run nothing
 anki import deck.apkg     # import a deck downloaded from AnkiWeb
 anki import deck.csv      # import an Anki text export
 anki export deck.csv      # export your cards for Anki
 anki --version
 anki --help
 ```
+
+### Updating
+
+`anki update` asks the npm registry for the published version, works out how this copy
+was installed — npm, pnpm, yarn, bun, a one-off `npx` run, or a git checkout — and runs
+the matching command. `--dry-run` prints it instead of running it.
+
+The main menu also shows a quiet `[update]` line when a newer version is published, and
+`anki --version` mentions one on **stderr**, so anything parsing stdout still gets a bare
+version number and nothing else. Both read a cached answer; `--version` makes no request.
+
+None of it is required. The check is skipped in CI and behind `NO_UPDATE_NOTIFIER` or
+`TERMINAL_ANKI_NO_UPDATE_CHECK`, and when the registry cannot be reached it says nothing
+at all rather than reporting a failure you cannot act on.
 
 ### Importing a shared deck
 
@@ -268,15 +285,18 @@ optimising the 7% of startup that is ours.
 
 ## Your data
 
-Two files, in one directory:
+Three files, in one directory:
 
 | File              | Holds                                         |
 | ----------------- | --------------------------------------------- |
 | `flashcards.json` | Cards, session history, streaks, achievements |
 | `config.json`     | Theme, daily goal, session defaults           |
+| `update.json`     | Last known published version, one-day cache   |
 
 Separate on purpose: they have different write cadence and different blast radius. A settings
-file mangled by hand must never be able to take the collection down with it.
+file mangled by hand must never be able to take the collection down with it. `update.json` is
+not a setting at all — it is a machine-written cache with a one-day lifetime, kept apart so a
+settings save can never race the update check.
 
 The directory is resolved in this order:
 
@@ -437,20 +457,23 @@ src/
 ├── state/         Reducer, store, selectors, write policy
 ├── storage/       Paths, serialization, atomic repository, config store
 ├── config/        Settings schema, defaults and clamping
+├── update/        Update check, install-method detection
 ├── ui/            Ink components, screens, hooks, charts, theme
 ├── cli/           Argument parsing and the executable entry point
 ├── types/         Shared type definitions
+├── version.ts     The published version, read from package.json
 └── index.ts       Public library exports
 ```
 
-| Layer      | May import                                               | Must not import      |
-| ---------- | -------------------------------------------------------- | -------------------- |
-| `core/`    | `types/`                                                 | anything else        |
-| `state/`   | `core/`, `storage/`, `types/`                            | `ui/`, `cli/`        |
-| `storage/` | `core/`, `config/`, `types/`                             | `ui/`, `cli/`        |
-| `config/`  | `types/`, and the theme and chart defaults it configures | `state/`, `storage/` |
-| `ui/`      | everything except `cli/`                                 | `cli/`               |
-| `cli/`     | everything                                               | —                    |
+| Layer      | May import                                               | Must not import         |
+| ---------- | -------------------------------------------------------- | ----------------------- |
+| `core/`    | `types/`                                                 | anything else           |
+| `state/`   | `core/`, `storage/`, `types/`                            | `ui/`, `cli/`           |
+| `storage/` | `core/`, `config/`, `types/`                             | `ui/`, `cli/`           |
+| `config/`  | `types/`, and the theme and chart defaults it configures | `state/`, `storage/`    |
+| `update/`  | `core/`, `storage/`                                      | `state/`, `ui/`, `cli/` |
+| `ui/`      | everything except `cli/`                                 | `cli/`                  |
+| `cli/`     | everything                                               | —                       |
 
 `core/` imports nothing from this project but itself and `types/`, and never touches the
 filesystem. If one of its test files ever needs editing during a UI change, something has leaked
@@ -459,7 +482,7 @@ and "no import cycles".
 
 ### Testing
 
-1035 tests, ~96% statement coverage on the non-presentational code.
+1157 tests, ~96% statement coverage on the non-presentational code.
 
 - **Pure functions** — `core/`, `config/` and `ui/charts/` are tested directly.
 - **The store** is driven with no renderer at all: batching, write-through, undo depth.
