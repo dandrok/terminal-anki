@@ -41,11 +41,20 @@ describe('isNewerVersion', () => {
     expect(isNewerVersion('1.9.9', '2.0.0')).toBe(false);
   });
 
-  it('never offers a prerelease to a stable install of the same version', () => {
-    // `2.3.0` is not installable yet, so telling somebody on `2.2.0` about
-    // `2.3.0-rc.1` would send them somewhere with nothing to get.
+  it('never offers a prerelease to a stable install, whatever the triplet', () => {
+    // The registry's `latest` tag does not point at a prerelease, so a notice
+    // about one would send the reader to a command that hands them the stable
+    // release again. Same version or higher makes no difference.
     expect(isNewerVersion('2.2.0-rc.1', '2.2.0')).toBe(false);
-    expect(isNewerVersion('2.3.0-rc.1', '2.2.0')).toBe(true);
+    expect(isNewerVersion('2.3.0-rc.1', '2.2.0')).toBe(false);
+    expect(isNewerVersion('3.0.0-beta.1', '2.2.0')).toBe(false);
+  });
+
+  it('still tells an install that is already on a prerelease about newer ones', () => {
+    expect(isNewerVersion('2.2.0-rc.2', '2.2.0-rc.1')).toBe(true);
+    expect(isNewerVersion('2.2.0', '2.2.0-rc.1')).toBe(true);
+    expect(isNewerVersion('2.3.0-rc.1', '2.2.0-rc.1')).toBe(true);
+    expect(isNewerVersion('2.2.0-rc.1', '2.2.0-rc.2')).toBe(false);
   });
 
   it('orders prereleases among themselves', () => {
@@ -54,6 +63,19 @@ describe('isNewerVersion', () => {
     expect(isNewerVersion('2.2.0-beta.1', '2.2.0-alpha.9')).toBe(true);
     // Numeric identifiers sort below alphanumeric ones, per semver §11.
     expect(isNewerVersion('2.2.0-1', '2.2.0-alpha')).toBe(false);
+  });
+
+  it('orders long numeric identifiers by length, not by value', () => {
+    // Digit length first, as §11 says. `Number()` would round both of these to
+    // the same float and call them equal.
+    expect(isNewerVersion('2.2.0-2', '2.2.0-10')).toBe(false);
+    expect(isNewerVersion('2.2.0-10', '2.2.0-9')).toBe(true);
+    expect(isNewerVersion('2.2.0-10000000000000000000000', '2.2.0-9999999999999999999999')).toBe(
+      true
+    );
+    expect(isNewerVersion('2.2.0-9999999999999999999999', '2.2.0-10000000000000000000000')).toBe(
+      false
+    );
   });
 
   it('treats a stable release as newer than its own prerelease', () => {

@@ -36,6 +36,9 @@ describe('detectInstallMethod', () => {
   it.each([
     ['/home/me/.npm/_npx/abc123/node_modules/terminal-anki/dist/cli/main.js', 'npx'],
     ['/home/me/.local/share/pnpm/pnpm-dlx/abc/node_modules/terminal-anki/dist/cli/main.js', 'npx'],
+    // pnpm v10 unpacks `pnpm dlx` here instead, and the path still contains
+    // `/pnpm/` — so it read as a pnpm *global* install and was replaced by one.
+    ['/home/me/.cache/pnpm/dlx/abc/node_modules/terminal-anki/dist/cli/main.js', 'npx'],
     ['/home/me/.bun/install/cache/bunx-abc/node_modules/terminal-anki/dist/cli/main.js', 'npx']
   ])('treats %s as a one-off run', (entryPath, kind) => {
     const method = detect(entryPath);
@@ -70,6 +73,15 @@ describe('detectInstallMethod', () => {
     // Some setups put the global prefix somewhere with no /.bun/ in the path.
     const method = detect('/srv/bun-global/bin/anki', {
       BUN_INSTALL_GLOBAL_DIR: '/srv/bun-global'
+    });
+    expect(method.kind).toBe('bun');
+  });
+
+  it('lets the configured bun directory outrank a path marker', () => {
+    // The configured directory is a statement of fact; the markers are an
+    // inference from a path that may contain /pnpm/ by coincidence.
+    const method = detect('/srv/pnpm/global-bun/bin/anki', {
+      BUN_INSTALL_GLOBAL_DIR: '/srv/pnpm/global-bun'
     });
     expect(method.kind).toBe('bun');
   });

@@ -34,6 +34,20 @@ export interface UpdateDeps {
 }
 
 /**
+ * Build the single command line `cmd.exe` is given on Windows.
+ *
+ * Exported so the quoting can be asserted without a Windows machine. Only parts
+ * containing whitespace or a quote are wrapped; every argument the update path
+ * passes is a constant from `install.ts`, so this only has to survive an
+ * install rooted at `C:\Program Files\...`.
+ */
+export function windowsCommandLine(command: string, args: readonly string[]): string {
+  return [command, ...args]
+    .map(part => (/[\s"]/.test(part) ? `"${part.replaceAll('"', '""')}"` : part))
+    .join(' ');
+}
+
+/**
  * Run a package manager with the terminal attached.
  *
  * `stdio: 'inherit'` on purpose: an installer asks progress questions and
@@ -50,7 +64,19 @@ function runCommand(command: string, args: readonly string[]): Promise<number> {
       }
     };
 
-    const child = spawn(command, [...args], { stdio: 'inherit' });
+    // Windows resolves `npm`, `pnpm`, `yarn` and `bun` to `.cmd` shims, and Node
+    // refuses to spawn one without a shell. The shell is therefore asked for
+    // outright, with one command line, rather than handing an argument array to
+    // `shell: true` — which Node deprecates as DEP0190 precisely because it
+    // concatenates the array without escaping it.
+    const child =
+      process.platform === 'win32'
+        ? spawn(
+            process.env.ComSpec ?? 'cmd.exe',
+            ['/d', '/s', '/c', windowsCommandLine(command, args)],
+            { stdio: 'inherit' }
+          )
+        : spawn(command, [...args], { stdio: 'inherit' });
     // ENOENT arrives here — the detected manager is named on PATH, not proven
     // to exist — and is reported as an ordinary failure rather than a crash.
     child.once('error', () => settle(1));

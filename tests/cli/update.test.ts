@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runUpdate } from '../../src/cli/update.js';
+import { runUpdate, windowsCommandLine } from '../../src/cli/update.js';
 import type { ParsedArgs } from '../../src/cli/args.js';
 import type { InstallMethod } from '../../src/update/install.js';
 
@@ -46,6 +46,34 @@ function harness(options: { latest: string | null; method?: InstallMethod; exit?
 }
 
 const said = (lines: { text: string }[]): string => lines.map(line => line.text).join('\n');
+
+/**
+ * On Windows the managers are `.cmd` shims, so `runCommand` asks `cmd.exe` for a
+ * shell with one command line instead of handing an argument array to
+ * `shell: true` — which Node deprecates as DEP0190 because it concatenates
+ * without escaping.
+ */
+describe('windowsCommandLine', () => {
+  it('joins a command and its arguments into one line', () => {
+    expect(windowsCommandLine('npm', ['install', '-g', 'terminal-anki@latest'])).toBe(
+      'npm install -g terminal-anki@latest'
+    );
+  });
+
+  it('quotes a part containing whitespace', () => {
+    // An install rooted at `C:\Program Files\...` is the case that breaks
+    // without quoting, and is why this is not a plain join.
+    expect(windowsCommandLine('C:\\Program Files\\nodejs\\npm.cmd', ['install', '-g'])).toBe(
+      '"C:\\Program Files\\nodejs\\npm.cmd" install -g'
+    );
+  });
+
+  it('doubles a quote inside a quoted part', () => {
+    // cmd's own escape; no argument we pass contains one, but the helper must
+    // not silently produce a command that means something else.
+    expect(windowsCommandLine('npm', ['a"b'])).toBe('npm "a""b"');
+  });
+});
 
 describe('runUpdate', () => {
   it('says so and does nothing when the version is current', async () => {

@@ -51,7 +51,14 @@ function comparePrerelease(left: string, right: string): number {
     const aIsNumeric = DIGITS.test(a);
     const bIsNumeric = DIGITS.test(b);
     if (aIsNumeric && bIsNumeric) {
-      return Number(a) - Number(b);
+      // Numeric identifiers carry no leading zeros (semver §9), so the longer
+      // one is the larger and equal lengths compare digit by digit. Not
+      // `Number(a) - Number(b)`: an identifier past 2^53 would round, and
+      // `rc.2` versus `rc.10` is exactly the case that must stay ordered.
+      if (a.length !== b.length) {
+        return a.length - b.length;
+      }
+      return a < b ? -1 : 1;
     }
     if (aIsNumeric !== bIsNumeric) {
       return aIsNumeric ? -1 : 1;
@@ -65,16 +72,23 @@ function comparePrerelease(left: string, right: string): number {
 /**
  * Whether `latest` is strictly ahead of `current`.
  *
- * Deliberately conservative: an unparseable version on either side is never
- * "newer", and a prerelease never outranks a stable release of the same
- * version. Telling someone on `2.2.0` that `2.3.0-rc.1` is available, when
- * `2.2.0` is the newest thing they can actually install, is worse than saying
- * nothing.
+ * Deliberately conservative in two ways. An unparseable version on either side
+ * is never "newer". And a **stable install is never pointed at a prerelease**,
+ * whatever the triplet: the registry's `latest` tag does not point at one, so
+ * announcing `2.3.0-rc.1` to somebody on `2.2.0` would send them to a command
+ * that hands them `2.2.0` again. An install already on a prerelease still hears
+ * about newer prereleases and about newer stable releases.
  */
 export function isNewerVersion(latest: string, current: string): boolean {
   const next = parseSemver(latest);
   const now = parseSemver(current);
   if (next === null || now === null) {
+    return false;
+  }
+
+  // Checked before the triplet, so it holds for `2.3.0-rc.1` against `2.2.0`
+  // exactly as it does for `2.2.0-rc.1` against `2.2.0`.
+  if (now.prerelease === undefined && next.prerelease !== undefined) {
     return false;
   }
 
@@ -88,11 +102,13 @@ export function isNewerVersion(latest: string, current: string): boolean {
     return next.patch > now.patch;
   }
 
+  // Same triplet: stable beats its own prerelease and equals another stable.
   if (next.prerelease === undefined) {
-    // Same triplet: stable beats any prerelease, and equals another stable.
     return now.prerelease !== undefined;
   }
   if (now.prerelease === undefined) {
+    // Unreachable while the guard above stands; kept so the types narrow
+    // without a non-null assertion.
     return false;
   }
   return comparePrerelease(next.prerelease, now.prerelease) > 0;

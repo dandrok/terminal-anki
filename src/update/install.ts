@@ -91,27 +91,35 @@ function isEphemeralRun(resolved: string, env: NodeJS.ProcessEnv): boolean {
   return (
     resolved.includes('/_npx/') ||
     resolved.includes('/pnpm-dlx/') ||
+    // pnpm v10 unpacks `pnpm dlx` into `<cacheDir>/dlx/<hash>` instead of the
+    // older `pnpm-dlx` directory, and that cache normally sits under a path
+    // containing `/pnpm/` — so without this it reads as a pnpm *global* install
+    // and gets replaced by one, turning a one-off run into a permanent install.
+    resolved.includes('/dlx/') ||
     resolved.includes('/bunx/') ||
     // `bunx` unpacks into bun's own cache rather than a bunx-named directory,
-    // so it would otherwise be read as a bun *global* install and replaced by
-    // one — turning a one-off run into a permanent one.
+    // for the same reason as above.
     resolved.includes('/.bun/install/cache/') ||
     env.npm_command === 'exec'
   );
 }
 
 function byInstallPath(resolved: string, env: NodeJS.ProcessEnv): GlobalManager | undefined {
-  const marker = INSTALL_PATH_MARKERS.find(entry => resolved.includes(entry.fragment));
-  if (marker !== undefined) {
-    return marker.manager;
-  }
-
+  // The configured Bun directory is checked first because it is a statement of
+  // fact, where the markers below are inference from a path: a Bun global root
+  // is wherever the user pointed it, and may itself contain `/pnpm/` or
+  // `/yarn/`.
   const bunGlobal = env.BUN_INSTALL_GLOBAL_DIR?.trim();
   if (bunGlobal !== undefined && bunGlobal !== '') {
     const prefix = `${realpath(bunGlobal).replace(/\/+$/, '')}/`;
     if (resolved.startsWith(prefix)) {
       return 'bun';
     }
+  }
+
+  const marker = INSTALL_PATH_MARKERS.find(entry => resolved.includes(entry.fragment));
+  if (marker !== undefined) {
+    return marker.manager;
   }
 
   // Any ordinary node_modules path belongs to npm, and testing it before the
