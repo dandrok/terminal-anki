@@ -1,11 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './atomic.js';
 import { corruptBackupPath, legacyDataFile, resolveDataFile } from './paths.js';
 import { emptyPersistedData, normalizePersistedData } from './serialization.js';
 import type { PersistedData } from '../types/index.js';
-
-/** Distinguishes temp files when several repositories share a process. */
-let temporaryFileCounter = 0;
 
 export interface LoadResult {
   data: PersistedData;
@@ -93,21 +91,7 @@ export function createRepository(options: RepositoryOptions = {}): Repository {
       return;
     }
 
-    const directory = path.dirname(dataFile);
-    fs.mkdirSync(directory, { recursive: true });
-
-    temporaryFileCounter++;
-    const temporary = path.join(
-      directory,
-      `.${path.basename(dataFile)}.${process.pid}.${temporaryFileCounter}.tmp`
-    );
-    try {
-      fs.writeFileSync(temporary, JSON.stringify(data, null, 2), 'utf-8');
-      fs.renameSync(temporary, dataFile);
-    } catch (error) {
-      fs.rmSync(temporary, { force: true });
-      throw error;
-    }
+    writeFileAtomic(dataFile, JSON.stringify(data, null, 2));
   };
 
   const load = (): LoadResult => {

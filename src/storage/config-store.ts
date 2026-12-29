@@ -1,7 +1,8 @@
 import fs from 'node:fs';
-import path from 'node:path';
+import { writeFileAtomic } from './atomic.js';
 import { corruptBackupPath, resolveConfigFile } from './paths.js';
 import { DEFAULT_CONFIG, normalizeConfig, type AppConfig } from '../config/schema.js';
+import { noop } from '../core/guards.js';
 
 export interface ConfigStoreOptions {
   configFile?: string;
@@ -26,10 +27,6 @@ export interface ConfigStore {
  * Neither `load` nor `save` throws: failing to persist a colour scheme must
  * never stop the application, and the caller has nothing useful to do about it.
  */
-function noop(): void {
-  // Settings failures are non-fatal and have no caller-visible consequence.
-}
-
 export function createConfigStore(options: ConfigStoreOptions = {}): ConfigStore {
   const configFile = options.configFile ?? resolveConfigFile();
   // Silent by default: a warning printed into a running Ink render corrupts
@@ -48,15 +45,6 @@ export function createConfigStore(options: ConfigStoreOptions = {}): ConfigStore
     } catch {
       // Nothing sensible is left to do: the caller asked to be told and could
       // not cope with being told.
-    }
-  };
-
-  /** Best-effort cleanup; the caller is already handling a failure. */
-  const discard = (file: string): void => {
-    try {
-      fs.rmSync(file, { force: true });
-    } catch {
-      // A leftover temp file is a much smaller problem than a crash.
     }
   };
 
@@ -86,16 +74,9 @@ export function createConfigStore(options: ConfigStoreOptions = {}): ConfigStore
   };
 
   const save = (config: AppConfig): void => {
-    const directory = path.dirname(configFile);
-    const temporary = path.join(directory, `.${path.basename(configFile)}.${process.pid}.tmp`);
     try {
-      fs.mkdirSync(directory, { recursive: true });
-      // Written to a sibling and renamed, so an interrupted write leaves the
-      // previous settings intact rather than a half-written file.
-      fs.writeFileSync(temporary, JSON.stringify(config, null, 2), 'utf-8');
-      fs.renameSync(temporary, configFile);
+      writeFileAtomic(configFile, JSON.stringify(config, null, 2));
     } catch (error) {
-      discard(temporary);
       onWarning(
         `Could not save settings to ${configFile} (${error instanceof Error ? error.message : String(error)}).`
       );

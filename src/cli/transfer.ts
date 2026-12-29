@@ -6,6 +6,7 @@ import { formatAnkiText, parseAnkiText, type ExportRow } from '../core/csv.js';
 import { describeReport, planImport, type ImportedNote } from '../core/import.js';
 import { describeMedia, hasMedia, mediaToHtml } from '../core/media.js';
 import { resolveConfigFile, resolveDataFile } from '../storage/paths.js';
+import { writeFileAtomic } from '../storage/atomic.js';
 import { ApkgError, readApkg } from '../storage/apkg.js';
 import {
   contentName,
@@ -294,13 +295,9 @@ export function runExport(args: ParsedArgs): TransferResult {
     }));
 
     const output = formatAnkiText(rows, withImages ? { html: true } : {});
-    const temporary = `${target}.${process.pid}.tmp`;
     try {
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(temporary, output, 'utf-8');
-      fs.renameSync(temporary, target);
+      writeFileAtomic(target, output);
     } catch (error) {
-      fs.rmSync(temporary, { force: true });
       return fail(
         `Could not write ${target}: ${error instanceof Error ? error.message : String(error)}`
       );

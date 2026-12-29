@@ -4,6 +4,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { indexEntries, isSafeEntryName, readEntries, readEntryData, ZipError } from './zip.js';
+import { isRecord } from '../core/guards.js';
 import type { ImportedNote } from '../core/import.js';
 
 /**
@@ -177,8 +178,8 @@ export function readMediaMap(data: Buffer): Map<string, string> {
     // what it has rather than throwing where the protobuf branch would not.
     try {
       const parsed: unknown = JSON.parse(data.toString('utf-8'));
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (isRecord(parsed)) {
+        for (const [key, value] of Object.entries(parsed)) {
           if (typeof value === 'string') {
             names.set(key, value);
           }

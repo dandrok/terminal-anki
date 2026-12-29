@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { writeFileAtomic } from './atomic.js';
 import { resolveDataDir } from './paths.js';
 import { isStorableMediaName } from '../core/media.js';
 
@@ -69,21 +70,10 @@ export function createMediaStore(options: MediaStoreOptions = {}): MediaStore {
       return stored;
     }
 
-    const temporary = `${target}.${process.pid}.tmp`;
     try {
-      fs.mkdirSync(directory, { recursive: true });
-      fs.writeFileSync(temporary, contents);
-      fs.renameSync(temporary, target);
+      writeFileAtomic(target, contents);
       return stored;
     } catch {
-      // The cleanup is guarded too. `rmSync` with `force` still throws ENOTDIR
-      // when the parent is not a directory, which turned a dropped picture into
-      // a failed import — the opposite of what this catch is for.
-      try {
-        fs.rmSync(temporary, { force: true });
-      } catch {
-        // A stray temp file is a far smaller problem than a crash.
-      }
       // A card that loses its picture is still a usable card.
       return undefined;
     }

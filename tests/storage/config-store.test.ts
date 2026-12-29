@@ -87,15 +87,25 @@ describe('createConfigStore', () => {
   });
 
   it('does not throw when even the cleanup fails', () => {
-    // A directory sitting on the temp path: the write fails with EISDIR, and
-    // then removing it fails too. Losing a colour scheme must not take the
-    // application down with it.
-    fs.mkdirSync(path.join(workspace, `.config.json.${process.pid}.tmp`));
-    fs.mkdirSync(path.join(workspace, `.config.json.${process.pid}.tmp`, 'child'));
+    // Both the write and removing the stray temp file fail; losing a colour
+    // scheme must not take the application down with it.
+    const writeFileSync = fs.writeFileSync;
+    const rmSync = fs.rmSync;
+    (fs as { writeFileSync: typeof fs.writeFileSync }).writeFileSync = () => {
+      throw new Error('disk full');
+    };
+    (fs as { rmSync: typeof fs.rmSync }).rmSync = () => {
+      throw new Error('cleanup failed');
+    };
     const onWarning = vi.fn();
 
-    expect(() => createConfigStore({ configFile, onWarning }).save(DEFAULT_CONFIG)).not.toThrow();
-    expect(onWarning).toHaveBeenCalledOnce();
+    try {
+      expect(() => createConfigStore({ configFile, onWarning }).save(DEFAULT_CONFIG)).not.toThrow();
+      expect(onWarning).toHaveBeenCalledOnce();
+    } finally {
+      (fs as { writeFileSync: typeof fs.writeFileSync }).writeFileSync = writeFileSync;
+      (fs as { rmSync: typeof fs.rmSync }).rmSync = rmSync;
+    }
   });
 
   it('does not throw when the warning handler itself throws', () => {

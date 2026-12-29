@@ -1,3 +1,4 @@
+import { isRecord, noop } from '../core/guards.js';
 import { isNewerVersion, parseSemver } from '../core/version.js';
 import type { UpdateRecord } from '../storage/update-cache.js';
 
@@ -109,10 +110,10 @@ export async function fetchLatestVersion(
       return null;
     }
     const payload: unknown = await response.json();
-    if (typeof payload !== 'object' || payload === null) {
+    if (!isRecord(payload)) {
       return null;
     }
-    const version = (payload as { version?: unknown }).version;
+    const version = payload.version;
     // A published version we cannot parse is not a version we can compare, and
     // the registry's `latest` tag is not guaranteed to be well-formed.
     if (typeof version !== 'string' || parseSemver(version) === null) {
@@ -131,11 +132,6 @@ export interface CheckOptions {
   now?: number;
   fetchLatest?: () => Promise<string | null>;
   save?: (record: UpdateRecord) => void;
-}
-
-/** A caller that only wants the answer has nothing worth remembering. */
-function noop(): void {
-  // Nothing to persist.
 }
 
 /**
