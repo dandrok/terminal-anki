@@ -8,15 +8,16 @@ import { screenControls, type Control } from '../controls.js';
 import { useHelp } from '../hooks/useHelp.js';
 import { useScreenInput } from '../hooks/useScreenInput.js';
 import { useTheme } from '../hooks/useTheme.js';
+import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { useAppState, useDispatch } from '../hooks/useStore.js';
 import { selectCanUndo, selectCards, selectSearchResults } from '../../state/selectors.js';
 import { difficultyOf, isDue } from '../../core/sm2.js';
-import { truncate } from '../format.js';
+import { truncate, wrapIndex } from '../format.js';
 import { describeMedia } from '../../core/media.js';
 import type { Flashcard } from '../../types/index.js';
 
-/** How many rows fit around the header, footer and detail block. */
-const VISIBLE_ROWS = 8;
+/** Chrome rows reserved for frame, filter bar, detail block, and footer. */
+const CHROME_ROWS = 16;
 
 const BROWSE_CONTROLS: Control[] = screenControls([
   { key: '↑↓/jk', label: 'move', description: 'Move between cards' },
@@ -52,9 +53,14 @@ export interface BrowseProps {
 
 export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
   const theme = useTheme();
+  const { columns, rows } = useTerminalSize();
   const state = useAppState();
   const dispatch = useDispatch();
   const { isHelpOpen, toggleHelp } = useHelp();
+
+  const visibleRows = Math.max(4, rows - CHROME_ROWS);
+  const frontWidth = Math.max(20, Math.min(columns - 10, 88));
+  const dividerWidth = Math.max(20, Math.min(columns - 6, 60));
 
   const [query, setQuery] = useState(initialQuery ?? '');
   const [filtering, setFiltering] = useState(initialQuery !== undefined);
@@ -84,7 +90,7 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
     // Off the pending index, so "jjj" in one chunk moves three rows.
     setIndex(current => {
       const from = Math.min(current, Math.max(0, cards.length - 1));
-      return (from + delta + cards.length) % cards.length;
+      return wrapIndex(from, delta, cards.length);
     });
     setRevealed(false);
   };
@@ -174,9 +180,9 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
   // Keep the cursor inside the window as it moves down a long list.
   const start = Math.max(
     0,
-    Math.min(clamped - Math.floor(VISIBLE_ROWS / 2), cards.length - VISIBLE_ROWS)
+    Math.min(clamped - Math.floor(visibleRows / 2), cards.length - visibleRows)
   );
-  const window = cards.slice(Math.max(0, start), Math.max(0, start) + VISIBLE_ROWS);
+  const window = cards.slice(Math.max(0, start), Math.max(0, start) + visibleRows);
 
   return (
     <Layout
@@ -209,7 +215,7 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
                   <Text color={isSelected ? theme.text : theme.muted} bold={isSelected}>
                     {/* One line per card here, so a picture is named rather
                         than drawn — a row is not the place for one. */}
-                    {truncate(describeMedia(entry.front), 44)}
+                    {truncate(describeMedia(entry.front), frontWidth)}
                   </Text>
                 </Box>
               );
@@ -219,7 +225,7 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
 
         {card ? (
           <Box flexDirection="column" marginTop={1}>
-            <Text color={theme.muted}>{'─'.repeat(46)}</Text>
+            <Text color={theme.muted}>{'─'.repeat(dividerWidth)}</Text>
             {revealed ? (
               // Sized smaller than the study screen: this sits under a list.
               <CardText value={card.back} color={theme.success} maxColumns={32} maxRows={8} />
