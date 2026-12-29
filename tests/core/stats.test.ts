@@ -30,6 +30,11 @@ describe('computeCardStats', () => {
     expect(computeCardStats(cards, NOW).totalReviews).toBe(7);
   });
 
+  it('prefers monotonic reviewCount over repetitions when present', () => {
+    const cards = [makeCard({ repetitions: 0, reviewCount: 5 }), makeCard({ repetitions: 2 })];
+    expect(computeCardStats(cards, NOW).totalReviews).toBe(7);
+  });
+
   it('counts due cards against the supplied clock', () => {
     const cards = [
       makeCard({ nextReview: new Date(NOW.getTime() - 1) }),

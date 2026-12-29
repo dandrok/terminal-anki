@@ -1,42 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ReactElement } from 'react';
-import { StoreContext } from '../../src/ui/hooks/useStore.js';
-import { createStore, type Store } from '../../src/state/store.js';
-import { emptyPersistedData } from '../../src/storage/serialization.js';
+import { type Store } from '../../src/state/store.js';
 import { Study, type SessionResult } from '../../src/ui/screens/Study.js';
 import { selectCards } from '../../src/state/selectors.js';
-import type { Repository } from '../../src/storage/repository.js';
 import type { Flashcard } from '../../src/types/index.js';
-import { ENTER, withRender } from './render.js';
-
-const NOW = new Date(2026, 7, 22, 12, 0);
+import { ENTER, createMemoryStore, inStore, withRender } from './render.js';
 
 function seededStore(count: number): { store: Store; cards: Flashcard[] } {
-  let stored = emptyPersistedData();
-  const repository: Repository = {
-    dataFile: '/virtual/f.json',
-    load: () => ({ data: stored, isNew: false }),
-    save: data => {
-      stored = data;
-    },
-    isReadOnly: () => false
-  };
-
-  const store = createStore({ repository, seedSampleCards: false });
-  for (let i = 0; i < count; i++) {
-    store.dispatch({
-      type: 'card/add',
-      front: `Q${i}`,
-      back: `A${i}`,
-      tags: [],
-      now: NOW
-    });
-  }
+  const store = createMemoryStore(count, { frontPrefix: 'Q' });
   return { store, cards: [...selectCards(store.getSnapshot())] };
-}
-
-function inStore(store: Store, node: ReactElement): ReactElement {
-  return <StoreContext.Provider value={store}>{node}</StoreContext.Provider>;
 }
 
 describe('Study loop', () => {

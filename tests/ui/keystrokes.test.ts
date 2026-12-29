@@ -19,6 +19,10 @@ describe('splitKeystrokes', () => {
     expect(splitKeystrokes(' 34')).toEqual([' ', '3', '4']);
   });
 
+  it('keeps astral Unicode characters whole', () => {
+    expect(splitKeystrokes('a😀b')).toEqual(['a', '😀', 'b']);
+  });
+
   it.each([
     ['arrow down', `${ESC}[B`],
     ['arrow up', `${ESC}[A`],

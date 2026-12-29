@@ -151,6 +151,17 @@ describe('achievement progress', () => {
     expect(progress(state, 'reviews_100')).toBe(5);
   });
 
+  it('keeps review counts monotonic when a card lapses', () => {
+    let state = withCards('a');
+    const id = state.data.cards[0].id;
+    state = reduce(state, { type: 'card/grade', id, quality: 3, now: NOW });
+    state = reduce(state, { type: 'card/grade', id, quality: 0, now: NOW });
+
+    expect(state.data.cards[0].repetitions).toBe(0);
+    expect(state.data.cards[0].reviewCount).toBe(2);
+    expect(progress(state, 'reviews_100')).toBe(2);
+  });
+
   it('refreshes after a delete', () => {
     const state = withCards('a', 'b');
     const deleted = reduce(state, { type: 'card/delete', id: state.data.cards[0].id, now: NOW });

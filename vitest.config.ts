@@ -12,9 +12,9 @@ export default defineConfig({
         'src/core/**',
         'src/storage/**',
         'src/state/**',
+        'src/update/**',
         'src/ui/charts/**',
         'src/ui/images/**',
-        'src/services/**',
         'src/cli/args.ts',
         'src/cli/transfer.ts'
       ],

@@ -23,8 +23,11 @@ export function splitKeystrokes(input: string): string[] {
 
   while (index < input.length) {
     if (input[index] !== ESC) {
-      strokes.push(input[index]);
-      index++;
+      // Step by Unicode codepoint so astral characters (e.g. emoji) stay whole.
+      const codePoint = input.codePointAt(index);
+      const step = codePoint !== undefined && codePoint > 0xffff ? 2 : 1;
+      strokes.push(input.slice(index, index + step));
+      index += step;
       continue;
     }
 

@@ -6,6 +6,7 @@ import { screenControls, type Control } from '../controls.js';
 import { useHelp } from '../hooks/useHelp.js';
 import { useScreenInput } from '../hooks/useScreenInput.js';
 import { useTheme } from '../hooks/useTheme.js';
+import { wrapIndex } from '../format.js';
 import { isConfirm } from '../keystrokes.js';
 import type { Flashcard } from '../../types/index.js';
 
@@ -99,7 +100,7 @@ export function CardForm({ card, onSave, onCancel }: CardFormProps) {
   };
 
   const moveTo = (index: number): void => {
-    draft.current.fieldIndex = (index + FIELDS.length) % FIELDS.length;
+    draft.current.fieldIndex = wrapIndex(index, 0, FIELDS.length);
     setFieldIndex(draft.current.fieldIndex);
   };
 

@@ -1,6 +1,7 @@
 import { DEFAULT_THEME_ID, THEME_IDS, type ThemeId } from '../ui/theme/palette.js';
 import { DEFAULT_DAILY_GOAL, HEATMAP_WEEKS } from '../ui/charts/heatmap.js';
 import type { ImageMode } from '../ui/images/detect.js';
+import { isRecord } from '../core/guards.js';
 import { DEFAULT_INTERFACE, isInterfaceMode, type InterfaceMode } from './interface.js';
 
 /** Bumped only when an old config can no longer be read as-is. */
@@ -78,11 +79,11 @@ function readNumber(value: unknown, fallback: number, min: number, max: number):
  * entry does not discard the rest.
  */
 export function normalizeConfig(input: unknown): AppConfig {
-  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+  if (!isRecord(input)) {
     return { ...DEFAULT_CONFIG };
   }
 
-  const raw = input as Record<string, unknown>;
+  const raw = input;
   const theme = raw.theme;
   const length = raw.defaultSessionLength;
 

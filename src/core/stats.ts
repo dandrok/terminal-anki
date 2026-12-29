@@ -18,7 +18,7 @@ export function cardDistribution(cards: readonly Flashcard[]): CardDistribution 
 
 export function computeCardStats(cards: readonly Flashcard[], now: Date = new Date()): CardStats {
   const totalCards = cards.length;
-  const totalReviews = cards.reduce((sum, card) => sum + card.repetitions, 0);
+  const totalReviews = cards.reduce((sum, card) => sum + (card.reviewCount ?? card.repetitions), 0);
   const easinessSum = cards.reduce((sum, card) => sum + card.easiness, 0);
 
   return {

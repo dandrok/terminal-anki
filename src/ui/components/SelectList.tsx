@@ -1,6 +1,7 @@
 import { Box, Text, useInput } from 'ink';
 import stringWidth from 'string-width';
 import { useTheme } from '../hooks/useTheme.js';
+import { padEndWidth, wrapIndex } from '../format.js';
 import { isArrowDown, isArrowUp, isConfirm, splitKeystrokes } from '../keystrokes.js';
 
 export interface SelectItem<T> {
@@ -54,10 +55,10 @@ export function SelectList<T>({
         const down = (single && key.downArrow) || stroke === 'j' || isArrowDown(stroke);
 
         if (up) {
-          index = (index - 1 + items.length) % items.length;
+          index = wrapIndex(index, -1, items.length);
           moved = true;
         } else if (down) {
-          index = (index + 1) % items.length;
+          index = wrapIndex(index, 1, items.length);
           moved = true;
         } else if ((single && key.return) || isConfirm(stroke)) {
           if (moved) {
@@ -86,9 +87,6 @@ export function SelectList<T>({
   // `string-width` too, so a wide glyph (CJK, an emoji) would otherwise leave
   // the hint one column short of the others. `padEnd` counts code units.
   const labelWidth = Math.max(0, ...items.map(item => stringWidth(item.label)));
-  /** Pad `label` with spaces out to the shared hint column. */
-  const pad = (label: string): string =>
-    label + ' '.repeat(Math.max(0, labelWidth - stringWidth(label)));
 
   return (
     <Box flexDirection="column">
@@ -98,7 +96,7 @@ export function SelectList<T>({
           <Box key={item.label}>
             <Text color={isSelected ? theme.primary : theme.muted}>{isSelected ? '❯ ' : '  '}</Text>
             <Text color={isSelected ? theme.primary : theme.text} bold={isSelected}>
-              {item.hint ? pad(item.label) : item.label}
+              {item.hint ? padEndWidth(item.label, labelWidth) : item.label}
             </Text>
             {item.hint ? <Text color={theme.muted}>{`   ${item.hint}`}</Text> : null}
           </Box>

@@ -8,6 +8,14 @@ export interface Flashcard {
   easiness: number;
   interval: number;
   repetitions: number;
+  /**
+   * Lifetime completed reviews for this card.
+   *
+   * `repetitions` resets to 0 on a lapse, so summing it made `totalReviews`
+   * shrink whenever a mature card was missed. Optional for backward
+   * compatibility with stored v2 files (`?? repetitions` at read sites).
+   */
+  reviewCount?: number;
   nextReview: Date;
   lastReview: Date | null;
   createdAt: Date;

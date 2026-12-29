@@ -1,5 +1,6 @@
 import { Box, Text } from 'ink';
 import { Layout } from '../components/Layout.js';
+import { StatRow } from '../components/Rows.js';
 import { screenControls } from '../controls.js';
 import { useScreenInput } from '../hooks/useScreenInput.js';
 import { useHelp } from '../hooks/useHelp.js';
@@ -53,20 +54,13 @@ export function SessionSummary({
 
   const accuracy = studied > 0 ? Math.round((correctAnswers / studied) * 100) : 0;
 
-  const row = (label: string, value: string, color?: string) => (
-    <Box key={label}>
-      <Text color={theme.muted}>{label.padEnd(20)}</Text>
-      <Text color={color ?? theme.text}>{value}</Text>
-    </Box>
-  );
-
   return (
     <Layout title="◎ Session complete" controls={SUMMARY_CONTROLS} isHelpOpen={isHelpOpen}>
       <Box flexDirection="column">
-        {row('Studied', `${studied} cards`, theme.success)}
-        {studied > 0 ? row('Accuracy', `${accuracy}%`) : null}
-        {skipped > 0 ? row('Skipped', `${skipped} cards`) : null}
-        {row('Remaining due', `${remainingDue} cards`)}
+        <StatRow label="Studied" value={`${studied} cards`} color={theme.success} />
+        {studied > 0 ? <StatRow label="Accuracy" value={`${accuracy}%`} /> : null}
+        {skipped > 0 ? <StatRow label="Skipped" value={`${skipped} cards`} /> : null}
+        <StatRow label="Remaining due" value={`${remainingDue} cards`} />
 
         <Box marginTop={1}>
           <Text color={theme.muted}>

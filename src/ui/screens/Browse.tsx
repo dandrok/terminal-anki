@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Box, Text } from 'ink';
+import stringWidth from 'string-width';
 import { Layout } from '../components/Layout.js';
 import { CardText } from '../components/CardText.js';
 import { ConfirmDialog } from '../components/ConfirmDialog.js';
@@ -8,15 +9,42 @@ import { screenControls, type Control } from '../controls.js';
 import { useHelp } from '../hooks/useHelp.js';
 import { useScreenInput } from '../hooks/useScreenInput.js';
 import { useTheme } from '../hooks/useTheme.js';
+import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { useAppState, useDispatch } from '../hooks/useStore.js';
 import { selectCanUndo, selectCards, selectSearchResults } from '../../state/selectors.js';
 import { difficultyOf, isDue } from '../../core/sm2.js';
-import { truncate } from '../format.js';
-import { describeMedia } from '../../core/media.js';
+import { clipLines, plural, truncate, wrapIndex, wrapLines } from '../format.js';
+import { describeMedia, hasMedia, imageMarker, parseSegments } from '../../core/media.js';
 import type { Flashcard } from '../../types/index.js';
 
-/** How many rows fit around the header, footer and detail block. */
-const VISIBLE_ROWS = 8;
+/** Default chrome rows reserved when the answer is hidden at standard width. */
+const HIDDEN_CHROME_ROWS = 16;
+
+/** Estimate how many terminal rows `FooterBar` wraps into at `maxWidth`. */
+function estimateFooterRows(
+  controls: readonly Control[],
+  isNarrow: boolean,
+  maxWidth: number
+): number {
+  const limit = Math.max(1, maxWidth);
+  let rows = 1;
+  let lineWidth = 0;
+
+  for (const control of controls) {
+    const label = `[${control.key}]${isNarrow ? '' : ` ${control.label}`}`;
+    const itemWidth = stringWidth(label);
+    if (lineWidth === 0) {
+      lineWidth = itemWidth;
+    } else if (lineWidth + 1 + itemWidth <= limit) {
+      lineWidth += 1 + itemWidth;
+    } else {
+      rows++;
+      lineWidth = itemWidth;
+    }
+  }
+
+  return rows;
+}
 
 const BROWSE_CONTROLS: Control[] = screenControls([
   { key: '↑↓/jk', label: 'move', description: 'Move between cards' },
@@ -50,11 +78,87 @@ export interface BrowseProps {
   initialQuery?: string;
 }
 
+/**
+ * Fit a revealed card back (plain text or text + image markers) inside
+ * `maxAnswerRows` so `CardText` never pushes the Browse frame past `rows`.
+ */
+function fitRevealedAnswer(
+  back: string,
+  answerWidth: number,
+  maxAnswerRows: number
+): { value: string; rows: number; imageMaxRows: number; isMedia: boolean } {
+  if (!hasMedia(back)) {
+    const wrapped = wrapLines(back, answerWidth);
+    const rows = Math.max(1, Math.min(wrapped.length, maxAnswerRows));
+    return {
+      value: clipLines(wrapped, rows, answerWidth),
+      rows,
+      imageMaxRows: rows,
+      isMedia: false
+    };
+  }
+
+  const segments = parseSegments(back);
+  const imageCount = segments.filter(segment => segment.kind === 'image').length;
+  const overflows = imageCount > maxAnswerRows;
+  const maxImages = overflows
+    ? Math.max(1, maxAnswerRows - (maxAnswerRows > 1 ? 1 : 0))
+    : imageCount;
+  const omittedImages = imageCount - maxImages;
+
+  let textBudget = overflows ? 0 : Math.max(0, maxAnswerRows - maxImages);
+  let usedTextRows = 0;
+  let keptImages = 0;
+  const kept: string[] = [];
+
+  for (const segment of segments) {
+    if (segment.kind === 'image') {
+      if (keptImages < maxImages) {
+        kept.push(imageMarker(segment.file));
+        keptImages++;
+      }
+      continue;
+    }
+    const trimmed = segment.value.trim();
+    if (!trimmed || textBudget <= 0) {
+      continue;
+    }
+    const wrapped = wrapLines(trimmed, answerWidth);
+    const take = Math.min(wrapped.length, textBudget);
+    kept.push(clipLines(wrapped, take, answerWidth));
+    usedTextRows += take;
+    textBudget -= take;
+  }
+
+  if (omittedImages > 0 && maxAnswerRows > 1) {
+    kept.push(truncate(`(+${plural(omittedImages, 'more image')})`, answerWidth));
+    usedTextRows += 1;
+  }
+
+  const remainingForImages = Math.max(1, maxAnswerRows - usedTextRows);
+  const imageMaxRows = Math.max(
+    1,
+    Math.min(8, Math.floor(remainingForImages / Math.max(1, keptImages)))
+  );
+  const rows = Math.min(maxAnswerRows, usedTextRows + keptImages * imageMaxRows);
+
+  return {
+    value: kept.join('\n'),
+    rows: Math.max(1, rows),
+    imageMaxRows,
+    isMedia: true
+  };
+}
+
 export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
   const theme = useTheme();
+  const { columns, rows, isNarrow } = useTerminalSize();
   const state = useAppState();
   const dispatch = useDispatch();
   const { isHelpOpen, toggleHelp } = useHelp();
+
+  const frontWidth = Math.max(20, Math.min(columns - 10, 88));
+  const dividerWidth = Math.max(20, Math.min(columns - 6, 60));
 
   const [query, setQuery] = useState(initialQuery ?? '');
   const [filtering, setFiltering] = useState(initialQuery !== undefined);
@@ -66,6 +170,36 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
 
   const clamped = Math.min(index, Math.max(0, cards.length - 1));
   const card = cards[clamped];
+  const canUndo = selectCanUndo(state);
+  const activeControls = filtering ? FILTER_CONTROLS : BROWSE_CONTROLS;
+  const innerWidth = Math.max(16, columns - 2);
+  const footerRows = estimateFooterRows(activeControls, isNarrow, innerWidth);
+
+  // Fixed vertical chrome outside the card list and answer body:
+  // Layout padding (2) + HeaderBar (3) + body/list/footer gaps (3) + filter (1)
+  // + footerRows + optional detail header/meta/undo (3 or 4).
+  const detailChrome = card ? 3 + (canUndo ? 1 : 0) : 0;
+  const baseChrome = 9 + footerRows + detailChrome;
+  const answerWidth = Math.max(14, Math.min(innerWidth - 2, 80));
+
+  let visibleRows = Math.max(4, rows - Math.max(HIDDEN_CHROME_ROWS, baseChrome + (card ? 1 : 0)));
+  let answerRows = 1;
+  let displayedBack = card?.back ?? '';
+  let answerIsMedia = false;
+
+  if (revealed && card) {
+    const contentBudget = Math.max(2, rows - baseChrome);
+    const minListRows = Math.min(
+      cards.length,
+      Math.max(1, Math.min(4, Math.floor(contentBudget / 2)))
+    );
+    const maxAnswerSpace = Math.max(1, contentBudget - minListRows);
+    const fitted = fitRevealedAnswer(card.back, answerWidth, maxAnswerSpace);
+    answerIsMedia = fitted.isMedia;
+    answerRows = fitted.imageMaxRows;
+    visibleRows = Math.max(1, contentBudget - fitted.rows);
+    displayedBack = fitted.value;
+  }
 
   /**
    * The filter text as it stands mid-chunk.
@@ -84,7 +218,7 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
     // Off the pending index, so "jjj" in one chunk moves three rows.
     setIndex(current => {
       const from = Math.min(current, Math.max(0, cards.length - 1));
-      return (from + delta + cards.length) % cards.length;
+      return wrapIndex(from, delta, cards.length);
     });
     setRevealed(false);
   };
@@ -174,17 +308,12 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
   // Keep the cursor inside the window as it moves down a long list.
   const start = Math.max(
     0,
-    Math.min(clamped - Math.floor(VISIBLE_ROWS / 2), cards.length - VISIBLE_ROWS)
+    Math.min(clamped - Math.floor(visibleRows / 2), cards.length - visibleRows)
   );
-  const window = cards.slice(Math.max(0, start), Math.max(0, start) + VISIBLE_ROWS);
+  const window = cards.slice(Math.max(0, start), Math.max(0, start) + visibleRows);
 
   return (
-    <Layout
-      title="□ Browse"
-      status={status}
-      controls={filtering ? FILTER_CONTROLS : BROWSE_CONTROLS}
-      isHelpOpen={isHelpOpen}
-    >
+    <Layout title="□ Browse" status={status} controls={activeControls} isHelpOpen={isHelpOpen}>
       <Box flexDirection="column">
         <Box>
           <Text color={filtering ? theme.primary : theme.muted}>/ </Text>
@@ -209,7 +338,7 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
                   <Text color={isSelected ? theme.text : theme.muted} bold={isSelected}>
                     {/* One line per card here, so a picture is named rather
                         than drawn — a row is not the place for one. */}
-                    {truncate(describeMedia(entry.front), 44)}
+                    {truncate(describeMedia(entry.front), frontWidth)}
                   </Text>
                 </Box>
               );
@@ -219,20 +348,25 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
 
         {card ? (
           <Box flexDirection="column" marginTop={1}>
-            <Text color={theme.muted}>{'─'.repeat(46)}</Text>
+            <Text color={theme.muted}>{'─'.repeat(dividerWidth)}</Text>
             {revealed ? (
-              // Sized smaller than the study screen: this sits under a list.
-              <CardText value={card.back} color={theme.success} maxColumns={32} maxRows={8} />
+              <CardText
+                value={displayedBack}
+                color={theme.success}
+                maxColumns={answerIsMedia ? Math.min(32, answerWidth) : answerWidth}
+                maxRows={answerRows}
+              />
             ) : (
               <Text color={theme.muted}>press ⏎ to show the answer</Text>
             )}
             <Text color={theme.muted}>
-              {difficultyOf(card)} · {card.repetitions} reviews · ease {card.easiness.toFixed(2)}
-              {card.tags.length > 0 ? ` · ${card.tags.join(', ')}` : ''}
+              {truncate(
+                `${difficultyOf(card)} · ${card.repetitions} reviews · ease ${card.easiness.toFixed(2)}` +
+                  (card.tags.length > 0 ? ` · ${card.tags.join(', ')}` : ''),
+                innerWidth
+              )}
             </Text>
-            {selectCanUndo(state) ? (
-              <Text color={theme.warning}>u undoes the last change</Text>
-            ) : null}
+            {canUndo ? <Text color={theme.warning}>u undoes the last change</Text> : null}
           </Box>
         ) : null}
       </Box>

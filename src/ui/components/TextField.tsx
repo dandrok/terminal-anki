@@ -1,5 +1,7 @@
 import { Text } from 'ink';
+import stringWidth from 'string-width';
 import { useTheme } from '../hooks/useTheme.js';
+import { takeHeadWidth, takeTailWidth } from '../format.js';
 
 export interface TextFieldProps {
   value: string;
@@ -12,9 +14,37 @@ export interface TextFieldProps {
 const BACKSPACE = String.fromCharCode(8);
 const DELETE = String.fromCharCode(127);
 
-/** Printable ASCII, the range a terminal delivers as plain input. */
+/** True when `stroke` contains any C0, DEL, or C1 control codepoint. */
+function hasControlChar(stroke: string): boolean {
+  for (const ch of stroke) {
+    const code = ch.codePointAt(0);
+    if (code === undefined || code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Any non-empty printable text delivered by the terminal, including accented
+ * Latin, non-Latin scripts, and multi-codepoint emoji/graphemes.
+ */
 export function isPrintable(stroke: string): boolean {
-  return stroke.length === 1 && stroke >= ' ' && stroke <= '~';
+  return stroke.length > 0 && !hasControlChar(stroke);
+}
+
+function dropLastCodepoint(value: string): string {
+  const chars = Array.from(value);
+  return chars.length <= 1 ? '' : chars.slice(0, -1).join('');
+}
+
+function dropLastWord(value: string): string {
+  return value.replace(/\S*\s*$/, '');
+}
+
+function clipCodepoints(value: string, maxLength: number): string {
+  const chars = Array.from(value);
+  return chars.length <= maxLength ? value : chars.slice(0, maxLength).join('');
 }
 
 /**
@@ -26,15 +56,15 @@ export function isPrintable(stroke: string): boolean {
  */
 export function applyStroke(value: string, stroke: string, maxLength: number): string {
   if (stroke === BACKSPACE || stroke === DELETE) {
-    return value.slice(0, -1);
+    return dropLastCodepoint(value);
   }
   if (isPrintable(stroke)) {
-    return (value + stroke).slice(0, maxLength);
+    return clipCodepoints(value + stroke, maxLength);
   }
   return value;
 }
 
-export const DEFAULT_MAX_LENGTH = 200;
+export const DEFAULT_MAX_LENGTH = 500;
 
 /**
  * Apply a keystroke, given Ink's key flags.
@@ -49,12 +79,20 @@ export function applyKey(
   maxLength: number = DEFAULT_MAX_LENGTH
 ): string {
   if (key.backspace || key.delete) {
-    return value.slice(0, -1);
+    return dropLastCodepoint(value);
   }
-  // Ink reports Ctrl+D as input "d" with ctrl set, and the letter is printable,
-  // so without this a chord types its letter into the field. Ctrl+W, Ctrl+U and
-  // Ctrl+A are common editing habits and would all do it.
-  if (key.ctrl || key.meta) {
+  // Common terminal line-editing chords; other ctrl/meta chords are ignored so
+  // e.g. Ctrl+D doesn't type "d" into the field.
+  if (key.ctrl && !key.meta) {
+    if (stroke === 'u') {
+      return '';
+    }
+    if (stroke === 'w') {
+      return dropLastWord(value);
+    }
+    return value;
+  }
+  if (key.meta) {
     return value;
   }
   return applyStroke(value, stroke, maxLength);
@@ -63,8 +101,8 @@ export function applyKey(
 /**
  * A single-line text input.
  *
- * Hand-rolled rather than adding `ink-text-input`: the editing rules are ten
- * lines, and keeping them here means they can be unit-tested as a pure function
+ * Hand-rolled rather than adding `ink-text-input`: the editing rules are small,
+ * and keeping them here means they can be unit-tested as a pure function
  * instead of through a third-party component.
  */
 export function TextField({ value, placeholder, isActive = false, width = 40 }: TextFieldProps) {
@@ -75,11 +113,11 @@ export function TextField({ value, placeholder, isActive = false, width = 40 }: 
   // unfocused one keeps its head, because showing the end of a value with no
   // caret just looks like the text was chopped off at the front.
   const visible =
-    value.length <= width
+    stringWidth(value) <= width
       ? value
       : isActive
-        ? value.slice(value.length - width)
-        : `${value.slice(0, Math.max(0, width - 1))}…`;
+        ? takeTailWidth(value, width)
+        : `${takeHeadWidth(value, Math.max(0, width - 1))}…`;
 
   if (showPlaceholder) {
     return (

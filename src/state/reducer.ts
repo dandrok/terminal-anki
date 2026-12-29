@@ -3,7 +3,7 @@ import { normalizeTags } from '../core/filters.js';
 import { mergeImport } from '../core/import.js';
 import { createId } from '../core/ids.js';
 import { initialSchedulingState, schedule } from '../core/sm2.js';
-import { sessionAccuracy } from '../core/stats.js';
+import { computeCardStats, sessionAccuracy } from '../core/stats.js';
 import { effectiveStreak, recordStudyDay } from '../core/streaks.js';
 import type { Flashcard, PersistedData } from '../types/index.js';
 import type { AppAction, UndoEntry } from './actions.js';
@@ -35,12 +35,13 @@ function pushUndo(stack: readonly UndoEntry[], entry: UndoEntry): readonly UndoE
  */
 function withAchievements(data: PersistedData, now: Date, sessionAccuracyPct: number | null) {
   const achievements = data.achievements.length > 0 ? data.achievements : createAchievements();
+  const { totalCards, totalReviews } = computeCardStats(data.cards, now);
 
   return evaluateAchievements(
     achievements,
     {
-      totalCards: data.cards.length,
-      totalReviews: data.cards.reduce((sum, card) => sum + card.repetitions, 0),
+      totalCards,
+      totalReviews,
       sessionsCompleted: data.sessionHistory.filter(entry => !entry.quitEarly).length,
       currentStreak: effectiveStreak(data.learningStreak, now),
       lastSessionAccuracy: sessionAccuracyPct
@@ -169,7 +170,11 @@ export function reduce(state: AppState, action: AppAction): AppState {
         return state;
       }
 
-      const next: Flashcard = { ...existing, ...schedule(existing, action.quality, action.now) };
+      const next: Flashcard = {
+        ...existing,
+        ...schedule(existing, action.quality, action.now),
+        reviewCount: (existing.reviewCount ?? existing.repetitions) + 1
+      };
       return commit(
         { ...state.data, cards: replaceCard(state.data.cards, next) },
         action.now,

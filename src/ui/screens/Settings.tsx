@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Box, Text } from 'ink';
 import { Layout } from '../components/Layout.js';
+import { StepperRow } from '../components/Rows.js';
 import { screenControls, type Control } from '../controls.js';
 import { useHelp } from '../hooks/useHelp.js';
 import { useScreenInput } from '../hooks/useScreenInput.js';
@@ -18,7 +19,7 @@ import {
 import { INTERFACE_MODES, type InterfaceMode } from '../../config/interface.js';
 import { describeSupport, resolveImageSupport } from '../images/detect.js';
 import { useImages } from '../hooks/useImages.js';
-import { plural } from '../format.js';
+import { plural, wrapIndex } from '../format.js';
 
 const FIELDS = [
   'theme',
@@ -115,8 +116,7 @@ export function Settings({ onBack }: SettingsProps) {
   };
 
   const move = (delta: number): void => {
-    pending.current.fieldIndex =
-      (pending.current.fieldIndex + delta + FIELDS.length) % FIELDS.length;
+    pending.current.fieldIndex = wrapIndex(pending.current.fieldIndex, delta, FIELDS.length);
     setFieldIndex(pending.current.fieldIndex);
   };
 
@@ -125,7 +125,7 @@ export function Settings({ onBack }: SettingsProps) {
     switch (FIELDS[pending.current.fieldIndex]) {
       case 'theme': {
         const at = THEME_IDS.indexOf(current.theme);
-        const next = THEME_IDS[(at + delta + THEME_IDS.length) % THEME_IDS.length];
+        const next = THEME_IDS[wrapIndex(at, delta, THEME_IDS.length)];
         commit(withConfig(current, { theme: next }));
         break;
       }
@@ -153,16 +153,13 @@ export function Settings({ onBack }: SettingsProps) {
         break;
       case 'defaultSessionLength': {
         const at = SESSION_LENGTHS.indexOf(current.defaultSessionLength);
-        const next =
-          SESSION_LENGTHS[
-            ((at < 0 ? 0 : at) + delta + SESSION_LENGTHS.length) % SESSION_LENGTHS.length
-          ];
+        const next = SESSION_LENGTHS[wrapIndex(at < 0 ? 0 : at, delta, SESSION_LENGTHS.length)];
         commit(withConfig(current, { defaultSessionLength: next }));
         break;
       }
       case 'images': {
         const at = IMAGE_MODES.indexOf(current.images);
-        const next = IMAGE_MODES[(at + delta + IMAGE_MODES.length) % IMAGE_MODES.length];
+        const next = IMAGE_MODES[wrapIndex(at, delta, IMAGE_MODES.length)];
         commit(withConfig(current, { images: next }));
         break;
       }
@@ -171,8 +168,7 @@ export function Settings({ onBack }: SettingsProps) {
         break;
       case 'interface': {
         const at = INTERFACE_MODES.indexOf(current.interface);
-        const next =
-          INTERFACE_MODES[(at + delta + INTERFACE_MODES.length) % INTERFACE_MODES.length];
+        const next = INTERFACE_MODES[wrapIndex(at, delta, INTERFACE_MODES.length)];
         commit(withConfig(current, { interface: next }));
         break;
       }
@@ -258,24 +254,16 @@ function SettingsBody({ field, values, isDirty, isHelpOpen, themeId }: SettingsB
       isHelpOpen={isHelpOpen}
     >
       <Box flexDirection="column">
-        {FIELDS.map(name => {
-          const isActive = name === field;
-          return (
-            <Box key={name}>
-              <Text color={isActive ? theme.primary : theme.muted}>{isActive ? '❯ ' : '  '}</Text>
-              <Text color={isActive ? theme.primary : theme.muted}>
-                {`${LABELS[name]}:`.padEnd(16)}
-              </Text>
-              {/* Affordances only on the active row, with the space reserved
-                  either way so moving the cursor never shifts the layout. */}
-              <Text color={isActive ? theme.text : theme.muted} bold={isActive}>
-                {isActive ? '◀ ' : '  '}
-                {values[name].padEnd(16)}
-                {isActive ? '▶' : ' '}
-              </Text>
-            </Box>
-          );
-        })}
+        {FIELDS.map(name => (
+          <StepperRow
+            key={name}
+            label={LABELS[name]}
+            value={values[name]}
+            isActive={name === field}
+            labelWidth={16}
+            valueWidth={16}
+          />
+        ))}
 
         <Box flexDirection="column" marginTop={1}>
           <Text color={theme.muted}>{HINTS[field]}</Text>
