@@ -14,7 +14,7 @@ import { useAppState, useDispatch } from '../hooks/useStore.js';
 import { selectCanUndo, selectCards, selectSearchResults } from '../../state/selectors.js';
 import { difficultyOf, isDue } from '../../core/sm2.js';
 import { clipLines, truncate, wrapIndex, wrapLines } from '../format.js';
-import { describeMedia, hasMedia } from '../../core/media.js';
+import { describeMedia, hasMedia, imageMarker, parseSegments } from '../../core/media.js';
 import type { Flashcard } from '../../types/index.js';
 
 /** Default chrome rows reserved when the answer is hidden at standard width. */
@@ -78,6 +78,64 @@ export interface BrowseProps {
   initialQuery?: string;
 }
 
+/**
+ * Fit a revealed card back (plain text or text + image markers) inside
+ * `maxAnswerRows` so `CardText` never pushes the Browse frame past `rows`.
+ */
+function fitRevealedAnswer(
+  back: string,
+  answerWidth: number,
+  maxAnswerRows: number
+): { value: string; rows: number; imageMaxRows: number; isMedia: boolean } {
+  if (!hasMedia(back)) {
+    const wrapped = wrapLines(back, answerWidth);
+    const rows = Math.max(1, Math.min(wrapped.length, maxAnswerRows));
+    return {
+      value: clipLines(wrapped, rows, answerWidth),
+      rows,
+      imageMaxRows: rows,
+      isMedia: false
+    };
+  }
+
+  const segments = parseSegments(back);
+  const imageCount = segments.filter(segment => segment.kind === 'image').length;
+  const reservedForImages = Math.min(imageCount, Math.max(1, maxAnswerRows));
+  let textBudget = Math.max(0, maxAnswerRows - reservedForImages);
+  let usedTextRows = 0;
+  const kept: string[] = [];
+
+  for (const segment of segments) {
+    if (segment.kind === 'image') {
+      kept.push(imageMarker(segment.file));
+      continue;
+    }
+    const trimmed = segment.value.trim();
+    if (!trimmed || textBudget <= 0) {
+      continue;
+    }
+    const wrapped = wrapLines(trimmed, answerWidth);
+    const take = Math.min(wrapped.length, textBudget);
+    kept.push(clipLines(wrapped, take, answerWidth));
+    usedTextRows += take;
+    textBudget -= take;
+  }
+
+  const remainingForImages = Math.max(1, maxAnswerRows - usedTextRows);
+  const imageMaxRows = Math.max(
+    1,
+    Math.min(8, Math.floor(remainingForImages / Math.max(1, imageCount)))
+  );
+  const rows = Math.min(maxAnswerRows, usedTextRows + imageCount * imageMaxRows);
+
+  return {
+    value: kept.join('\n'),
+    rows: Math.max(1, rows),
+    imageMaxRows,
+    isMedia: true
+  };
+}
+
 export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
   const theme = useTheme();
   const { columns, rows, isNarrow } = useTerminalSize();
@@ -121,13 +179,12 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
       cards.length,
       Math.max(1, Math.min(4, Math.floor(contentBudget / 2)))
     );
-    answerIsMedia = hasMedia(card.back);
-    const wrappedAnswer = answerIsMedia ? null : wrapLines(card.back, answerWidth);
     const maxAnswerSpace = Math.max(1, contentBudget - minListRows);
-    const desiredAnswerRows = wrappedAnswer ? wrappedAnswer.length : Math.min(8, maxAnswerSpace);
-    answerRows = Math.max(1, Math.min(desiredAnswerRows, maxAnswerSpace));
-    visibleRows = Math.max(1, contentBudget - answerRows);
-    displayedBack = wrappedAnswer ? clipLines(wrappedAnswer, answerRows, answerWidth) : card.back;
+    const fitted = fitRevealedAnswer(card.back, answerWidth, maxAnswerSpace);
+    answerIsMedia = fitted.isMedia;
+    answerRows = fitted.imageMaxRows;
+    visibleRows = Math.max(1, contentBudget - fitted.rows);
+    displayedBack = fitted.value;
   }
 
   /**
@@ -289,8 +346,11 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
               <Text color={theme.muted}>press ⏎ to show the answer</Text>
             )}
             <Text color={theme.muted}>
-              {difficultyOf(card)} · {card.repetitions} reviews · ease {card.easiness.toFixed(2)}
-              {card.tags.length > 0 ? ` · ${card.tags.join(', ')}` : ''}
+              {truncate(
+                `${difficultyOf(card)} · ${card.repetitions} reviews · ease ${card.easiness.toFixed(2)}` +
+                  (card.tags.length > 0 ? ` · ${card.tags.join(', ')}` : ''),
+                innerWidth
+              )}
             </Text>
             {canUndo ? <Text color={theme.warning}>u undoes the last change</Text> : null}
           </Box>

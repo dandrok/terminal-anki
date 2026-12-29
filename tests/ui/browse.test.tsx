@@ -72,4 +72,21 @@ describe('Browse revealed-answer layout', () => {
       }
     );
   });
+
+  it('caps metadata tag lists and combined text+media answers to terminal rows', async () => {
+    const longTags = Array.from({ length: 20 }, (_, i) => `long-tag-${i}`);
+    const longMediaBack =
+      Array.from({ length: 12 }, (_, i) => `Caption ${i + 1}`).join('\n') + '\n⟦img:diagram.png⟧';
+    const store = createMemoryStore(10, { backPrefix: `${longMediaBack} `, tags: longTags });
+
+    await withRender(
+      inStore(store, <Browse onBack={vi.fn()} onEdit={vi.fn()} />),
+      async ({ frame, press }) => {
+        await press(ENTER);
+        const revealedFrame = frame();
+        expect(revealedFrame).toContain('[image: diagram.png]');
+        expect(revealedFrame.split('\n').length).toBeLessThanOrEqual(24);
+      }
+    );
+  });
 });
