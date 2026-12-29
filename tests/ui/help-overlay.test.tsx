@@ -1,31 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
-import { StoreContext } from '../../src/ui/hooks/useStore.js';
-import { createStore } from '../../src/state/store.js';
-import { emptyPersistedData } from '../../src/storage/serialization.js';
 import { QuickStats } from '../../src/ui/screens/QuickStats.js';
 import { Achievements } from '../../src/ui/screens/Achievements.js';
 import { Analytics } from '../../src/ui/screens/Analytics.js';
 import { MainMenu } from '../../src/ui/screens/MainMenu.js';
-import type { Repository } from '../../src/storage/repository.js';
-import { withRender } from './render.js';
+import { createMemoryStore, inStore, withRender } from './render.js';
 
-function memoryStore() {
-  let stored = emptyPersistedData();
-  const repository: Repository = {
-    dataFile: '/virtual/f.json',
-    load: () => ({ data: stored, isNew: false }),
-    save: data => {
-      stored = data;
-    },
-    isReadOnly: () => false
-  };
-  return createStore({ repository, seedSampleCards: false });
-}
-
-function inStore(node: ReactElement): ReactElement {
-  return <StoreContext.Provider value={memoryStore()}>{node}</StoreContext.Provider>;
-}
+const withEmptyStore = (node: ReactElement): ReactElement => inStore(createMemoryStore(), node);
 
 const SCREENS: [string, (back: () => void) => ReactElement][] = [
   ['QuickStats', back => <QuickStats onBack={back} onQuit={back} />],
@@ -36,7 +17,7 @@ const SCREENS: [string, (back: () => void) => ReactElement][] = [
 
 describe('help overlay', () => {
   it.each(SCREENS)('%s opens help with ?', async (_name, build) => {
-    await withRender(inStore(build(vi.fn())), async ({ frame, press }) => {
+    await withRender(withEmptyStore(build(vi.fn())), async ({ frame, press }) => {
       expect(frame()).not.toContain('Keys on this screen');
       await press('?');
       expect(frame()).toContain('Keys on this screen');
@@ -47,7 +28,7 @@ describe('help overlay', () => {
     // useHelp owns closing via useInput(..., { isActive: isHelpOpen }); the
     // screen's own handler must stay behind an isHelpOpen guard or the two
     // would both fire and toggle the overlay straight back open.
-    await withRender(inStore(build(vi.fn())), async ({ frame, press }) => {
+    await withRender(withEmptyStore(build(vi.fn())), async ({ frame, press }) => {
       await press('?');
       expect(frame()).toContain('Keys on this screen');
       await press('?');
@@ -65,7 +46,7 @@ describe('help overlay', () => {
     // Everywhere else q and esc mean "leave what you are in", and while the
     // overlay is up, what you are in is the overlay. Pressing q and having
     // nothing happen was the one place that rule did not hold.
-    await withRender(inStore(build(vi.fn())), async ({ frame, press }) => {
+    await withRender(withEmptyStore(build(vi.fn())), async ({ frame, press }) => {
       await press('?');
       expect(frame()).toContain('Keys on this screen');
       await press('q');
@@ -79,7 +60,7 @@ describe('help overlay', () => {
       // One q, one effect. Closing help and stepping back out of the screen on
       // the same keystroke would skip past whatever the help was explaining.
       const onBack = vi.fn();
-      await withRender(inStore(build(onBack)), async ({ frame, press }) => {
+      await withRender(withEmptyStore(build(onBack)), async ({ frame, press }) => {
         await press('?');
         await press('q');
         expect(onBack).not.toHaveBeenCalled();
@@ -93,7 +74,7 @@ describe('help overlay', () => {
   );
 
   it.each(SCREENS)('%s tells you every way to close it', async (_name, build) => {
-    await withRender(inStore(build(vi.fn())), async ({ frame, press }) => {
+    await withRender(withEmptyStore(build(vi.fn())), async ({ frame, press }) => {
       await press('?');
       expect(frame()).toContain('press [?], [q] or [esc] to close');
     });

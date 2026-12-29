@@ -1,35 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ReactElement } from 'react';
-import { StoreContext } from '../../src/ui/hooks/useStore.js';
-import { createStore, type Store } from '../../src/state/store.js';
-import { emptyPersistedData } from '../../src/storage/serialization.js';
+import { type Store } from '../../src/state/store.js';
 import { Analytics } from '../../src/ui/screens/Analytics.js';
 import { Heatmap, HeatmapLegend } from '../../src/ui/components/Heatmap.js';
 import { StackedBar } from '../../src/ui/components/StackedBar.js';
 import { buildHeatmap } from '../../src/ui/charts/heatmap.js';
 import { getTheme } from '../../src/ui/theme/palette.js';
 import { selectAccuracyTrend, selectDailyCardCounts } from '../../src/state/selectors.js';
-import type { Repository } from '../../src/storage/repository.js';
-import { withRender } from './render.js';
+import { createMemoryStore, inStore, withRender } from './render.js';
 
 const NOW = new Date(2026, 7, 22, 12, 0);
 const THEME = getTheme('default');
 
-function emptyStore(): Store {
-  let stored = emptyPersistedData();
-  const repository: Repository = {
-    dataFile: '/virtual/f.json',
-    load: () => ({ data: stored, isNew: false }),
-    save: data => {
-      stored = data;
-    },
-    isReadOnly: () => false
-  };
-  return createStore({ repository, seedSampleCards: false });
-}
-
 function seededStore(): Store {
-  const store = emptyStore();
+  const store = createMemoryStore();
 
   store.dispatch({ type: 'card/add', front: 'Q', back: 'A', tags: ['verbs'], now: NOW });
   store.dispatch({ type: 'card/add', front: 'Q2', back: 'A2', tags: ['verbs'], now: NOW });
@@ -57,10 +40,6 @@ function seededStore(): Store {
     });
   }
   return store;
-}
-
-function inStore(store: Store, node: ReactElement): ReactElement {
-  return <StoreContext.Provider value={store}>{node}</StoreContext.Provider>;
 }
 
 describe('Heatmap', () => {
@@ -195,7 +174,7 @@ describe('Analytics', () => {
   });
 
   it('tells an empty history apart from a bad one', async () => {
-    const store = emptyStore();
+    const store = createMemoryStore();
     await withRender(
       inStore(store, <Analytics onBack={vi.fn()} onQuit={vi.fn()} />),
       async ({ frame, press }) => {

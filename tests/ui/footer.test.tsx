@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
-import { StoreContext } from '../../src/ui/hooks/useStore.js';
-import { createStore, type Store } from '../../src/state/store.js';
-import { emptyPersistedData } from '../../src/storage/serialization.js';
 import { selectCards } from '../../src/state/selectors.js';
 import { MainMenu } from '../../src/ui/screens/MainMenu.js';
 import { QuickStats } from '../../src/ui/screens/QuickStats.js';
@@ -16,34 +13,15 @@ import { StudySetup } from '../../src/ui/screens/StudySetup.js';
 import { StudyFlow } from '../../src/ui/screens/StudyFlow.js';
 import { Study } from '../../src/ui/screens/Study.js';
 import { SessionSummary } from '../../src/ui/screens/SessionSummary.js';
-import type { Repository } from '../../src/storage/repository.js';
-import { withRender } from './render.js';
+import { createMemoryStore, inStore as wrapStore, withRender } from './render.js';
 
 const RETURN = String.fromCharCode(13);
-const NOW = new Date();
 
-function memoryStore(cards = 3): Store {
-  let stored = emptyPersistedData();
-  const repository: Repository = {
-    dataFile: '/virtual/f.json',
-    load: () => ({ data: stored, isNew: false }),
-    save: data => {
-      stored = data;
-    },
-    isReadOnly: () => false
-  };
-  const store = createStore({ repository, seedSampleCards: false });
-  for (let i = 0; i < cards; i++) {
-    store.dispatch({ type: 'card/add', front: `Card ${i}`, back: `A${i}`, tags: ['t'], now: NOW });
-  }
-  return store;
-}
-
-const store = memoryStore();
+const store = createMemoryStore(3, { tags: ['t'] });
 const cards = [...selectCards(store.getSnapshot())];
 
 function inStore(node: ReactElement): ReactElement {
-  return <StoreContext.Provider value={store}>{node}</StoreContext.Provider>;
+  return wrapStore(store, node);
 }
 
 const noop = vi.fn();
