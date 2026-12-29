@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Browse } from '../../src/ui/screens/Browse.js';
 import { selectCards } from '../../src/state/selectors.js';
-import { createMemoryStore, inStore, withRender } from './render.js';
+import { createMemoryStore, inStore, withRender, ENTER } from './render.js';
 
 describe('Browse delete confirmation', () => {
   it('offers only the keys that work while confirming', async () => {
@@ -48,6 +48,27 @@ describe('Browse delete confirmation', () => {
         await press('n');
         expect(selectCards(store.getSnapshot())).toHaveLength(3);
         expect(frame()).not.toContain('Delete this card?');
+      }
+    );
+  });
+});
+
+describe('Browse revealed-answer layout', () => {
+  it('fits within terminal rows when a multi-line answer is revealed', async () => {
+    const longBack = Array.from({ length: 18 }, (_, i) => `Answer line ${i + 1}`).join('\n');
+    const store = createMemoryStore(12, { backPrefix: `${longBack} ` });
+
+    await withRender(
+      inStore(store, <Browse onBack={vi.fn()} onEdit={vi.fn()} />),
+      async ({ frame, press }) => {
+        const hiddenLines = frame().split('\n').length;
+        expect(hiddenLines).toBeLessThanOrEqual(24);
+
+        await press(ENTER);
+        const revealedFrame = frame();
+        expect(revealedFrame).toContain('Answer line 1');
+        expect(revealedFrame).toContain('…');
+        expect(revealedFrame.split('\n').length).toBeLessThanOrEqual(24);
       }
     );
   });

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Box, Text } from 'ink';
+import stringWidth from 'string-width';
 import { Layout } from '../components/Layout.js';
 import { CardText } from '../components/CardText.js';
 import { ConfirmDialog } from '../components/ConfirmDialog.js';
@@ -12,12 +13,38 @@ import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { useAppState, useDispatch } from '../hooks/useStore.js';
 import { selectCanUndo, selectCards, selectSearchResults } from '../../state/selectors.js';
 import { difficultyOf, isDue } from '../../core/sm2.js';
-import { truncate, wrapIndex } from '../format.js';
-import { describeMedia } from '../../core/media.js';
+import { clipLines, truncate, wrapIndex, wrapLines } from '../format.js';
+import { describeMedia, hasMedia } from '../../core/media.js';
 import type { Flashcard } from '../../types/index.js';
 
-/** Chrome rows reserved for frame, filter bar, detail block, and footer. */
-const CHROME_ROWS = 16;
+/** Default chrome rows reserved when the answer is hidden at standard width. */
+const HIDDEN_CHROME_ROWS = 16;
+
+/** Estimate how many terminal rows `FooterBar` wraps into at `maxWidth`. */
+function estimateFooterRows(
+  controls: readonly Control[],
+  isNarrow: boolean,
+  maxWidth: number
+): number {
+  const limit = Math.max(1, maxWidth);
+  let rows = 1;
+  let lineWidth = 0;
+
+  for (const control of controls) {
+    const label = `[${control.key}]${isNarrow ? '' : ` ${control.label}`}`;
+    const itemWidth = stringWidth(label);
+    if (lineWidth === 0) {
+      lineWidth = itemWidth;
+    } else if (lineWidth + 1 + itemWidth <= limit) {
+      lineWidth += 1 + itemWidth;
+    } else {
+      rows++;
+      lineWidth = itemWidth;
+    }
+  }
+
+  return rows;
+}
 
 const BROWSE_CONTROLS: Control[] = screenControls([
   { key: '↑↓/jk', label: 'move', description: 'Move between cards' },
@@ -53,12 +80,11 @@ export interface BrowseProps {
 
 export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
   const theme = useTheme();
-  const { columns, rows } = useTerminalSize();
+  const { columns, rows, isNarrow } = useTerminalSize();
   const state = useAppState();
   const dispatch = useDispatch();
   const { isHelpOpen, toggleHelp } = useHelp();
 
-  const visibleRows = Math.max(4, rows - CHROME_ROWS);
   const frontWidth = Math.max(20, Math.min(columns - 10, 88));
   const dividerWidth = Math.max(20, Math.min(columns - 6, 60));
 
@@ -72,6 +98,37 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
 
   const clamped = Math.min(index, Math.max(0, cards.length - 1));
   const card = cards[clamped];
+  const canUndo = selectCanUndo(state);
+  const activeControls = filtering ? FILTER_CONTROLS : BROWSE_CONTROLS;
+  const innerWidth = Math.max(16, columns - 2);
+  const footerRows = estimateFooterRows(activeControls, isNarrow, innerWidth);
+
+  // Fixed vertical chrome outside the card list and answer body:
+  // Layout padding (2) + HeaderBar (3) + body/list/footer gaps (3) + filter (1)
+  // + footerRows + optional detail header/meta/undo (3 or 4).
+  const detailChrome = card ? 3 + (canUndo ? 1 : 0) : 0;
+  const baseChrome = 9 + footerRows + detailChrome;
+  const answerWidth = Math.max(14, Math.min(innerWidth - 2, 80));
+
+  let visibleRows = Math.max(4, rows - Math.max(HIDDEN_CHROME_ROWS, baseChrome + (card ? 1 : 0)));
+  let answerRows = 1;
+  let displayedBack = card?.back ?? '';
+  let answerIsMedia = false;
+
+  if (revealed && card) {
+    const contentBudget = Math.max(2, rows - baseChrome);
+    const minListRows = Math.min(
+      cards.length,
+      Math.max(1, Math.min(4, Math.floor(contentBudget / 2)))
+    );
+    answerIsMedia = hasMedia(card.back);
+    const wrappedAnswer = answerIsMedia ? null : wrapLines(card.back, answerWidth);
+    const maxAnswerSpace = Math.max(1, contentBudget - minListRows);
+    const desiredAnswerRows = wrappedAnswer ? wrappedAnswer.length : Math.min(8, maxAnswerSpace);
+    answerRows = Math.max(1, Math.min(desiredAnswerRows, maxAnswerSpace));
+    visibleRows = Math.max(1, contentBudget - answerRows);
+    displayedBack = wrappedAnswer ? clipLines(wrappedAnswer, answerRows, answerWidth) : card.back;
+  }
 
   /**
    * The filter text as it stands mid-chunk.
@@ -185,12 +242,7 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
   const window = cards.slice(Math.max(0, start), Math.max(0, start) + visibleRows);
 
   return (
-    <Layout
-      title="□ Browse"
-      status={status}
-      controls={filtering ? FILTER_CONTROLS : BROWSE_CONTROLS}
-      isHelpOpen={isHelpOpen}
-    >
+    <Layout title="□ Browse" status={status} controls={activeControls} isHelpOpen={isHelpOpen}>
       <Box flexDirection="column">
         <Box>
           <Text color={filtering ? theme.primary : theme.muted}>/ </Text>
@@ -227,8 +279,12 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
           <Box flexDirection="column" marginTop={1}>
             <Text color={theme.muted}>{'─'.repeat(dividerWidth)}</Text>
             {revealed ? (
-              // Sized smaller than the study screen: this sits under a list.
-              <CardText value={card.back} color={theme.success} maxColumns={32} maxRows={8} />
+              <CardText
+                value={displayedBack}
+                color={theme.success}
+                maxColumns={answerIsMedia ? Math.min(32, answerWidth) : answerWidth}
+                maxRows={answerRows}
+              />
             ) : (
               <Text color={theme.muted}>press ⏎ to show the answer</Text>
             )}
@@ -236,9 +292,7 @@ export function Browse({ onBack, onEdit, initialQuery }: BrowseProps) {
               {difficultyOf(card)} · {card.repetitions} reviews · ease {card.easiness.toFixed(2)}
               {card.tags.length > 0 ? ` · ${card.tags.join(', ')}` : ''}
             </Text>
-            {selectCanUndo(state) ? (
-              <Text color={theme.warning}>u undoes the last change</Text>
-            ) : null}
+            {canUndo ? <Text color={theme.warning}>u undoes the last change</Text> : null}
           </Box>
         ) : null}
       </Box>
