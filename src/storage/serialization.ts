@@ -3,6 +3,7 @@ import { createAchievements } from '../core/achievements.js';
 import { emptyStreak } from '../core/streaks.js';
 import { DEFAULT_EASINESS } from '../core/sm2.js';
 import { normalizeTags } from '../core/filters.js';
+import { isRecord } from '../core/guards.js';
 import type {
   Achievement,
   DifficultyLevel,
@@ -14,10 +15,6 @@ import type {
 } from '../types/index.js';
 
 export const SCHEMA_VERSION = 2;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function toArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
@@ -74,7 +71,12 @@ export function normalizeCard(raw: unknown, seenIds: Set<string>): Flashcard | n
   seenIds.add(id);
 
   const createdAt = toDate(raw.createdAt, new Date());
+  const repetitions = Math.max(0, Math.floor(toFiniteNumber(raw.repetitions, 0)));
   const mediaNames = toArray(raw.media).filter((name): name is string => typeof name === 'string');
+  const reviewCount =
+    raw.reviewCount === undefined
+      ? undefined
+      : Math.max(repetitions, Math.floor(toFiniteNumber(raw.reviewCount, repetitions)));
 
   return {
     id,
@@ -83,7 +85,8 @@ export function normalizeCard(raw: unknown, seenIds: Set<string>): Flashcard | n
     tags: normalizeTags(toArray(raw.tags).filter((tag): tag is string => typeof tag === 'string')),
     easiness: Math.max(1.3, toFiniteNumber(raw.easiness, DEFAULT_EASINESS)),
     interval: Math.max(0, toFiniteNumber(raw.interval, 1)),
-    repetitions: Math.max(0, Math.floor(toFiniteNumber(raw.repetitions, 0))),
+    repetitions,
+    ...(reviewCount !== undefined ? { reviewCount } : {}),
     nextReview: toDate(raw.nextReview, createdAt),
     lastReview: toOptionalDate(raw.lastReview) ?? null,
     createdAt,
