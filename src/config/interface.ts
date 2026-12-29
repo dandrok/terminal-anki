@@ -1,5 +1,3 @@
-import type { AppConfig } from './schema.js';
-
 /**
  * How the application draws itself.
  *
@@ -40,7 +38,7 @@ export const DEFAULT_INTERFACE: InterfaceMode = 'cli';
  */
 export function resolveInterfaceMode(
   flag: InterfaceMode | undefined,
-  config: Pick<AppConfig, 'interface'>
+  config: { interface: InterfaceMode }
 ): InterfaceMode {
   return flag ?? config.interface;
 }

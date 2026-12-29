@@ -132,14 +132,18 @@ describe('layering', () => {
       graph.set(
         key,
         importsOf(file)
-          .map(target =>
-            ['.ts', '.tsx']
-              .map(extension => `${target}${extension}`)
-              .find(candidate => fs.existsSync(path.join(SRC, candidate)))
-          )
+          .map(target => {
+            const base = target.replace(/\.js$/, '');
+            return ['.ts', '.tsx', '/index.ts', '/index.tsx']
+              .map(extension => `${base}${extension}`)
+              .find(candidate => fs.existsSync(path.join(SRC, candidate)));
+          })
           .filter((target): target is string => target !== undefined)
       );
     }
+
+    // Guard against silently walking an empty graph if specifier resolution drifts.
+    expect([...graph.values()].some(edges => edges.length > 0)).toBe(true);
 
     const done = new Set<string>();
     const open = new Set<string>();
