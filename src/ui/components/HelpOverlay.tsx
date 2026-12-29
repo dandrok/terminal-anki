@@ -1,6 +1,8 @@
 import { Box, Text } from 'ink';
+import stringWidth from 'string-width';
 import type { Control } from '../controls.js';
 import type { ThemePalette } from '../theme/palette.js';
+import { padEndWidth } from '../format.js';
 
 export interface HelpOverlayProps {
   controls: readonly Control[];
@@ -9,9 +11,12 @@ export interface HelpOverlayProps {
 }
 
 export function HelpOverlay({ controls, theme, isNarrow }: HelpOverlayProps) {
-  // Manual padEnd rather than a Box width: these are sibling <Text> nodes in
-  // one row, so flex widths would not align them.
-  const keyWidth = Math.max(...controls.map(control => `[${control.key}] ${control.label}`.length));
+  // Manual width padding rather than a Box width: these are sibling <Text>
+  // nodes in one row, so flex widths would not align them.
+  const keyWidth = Math.max(
+    0,
+    ...controls.map(control => stringWidth(`[${control.key}] ${control.label}`))
+  );
 
   return (
     <Box
@@ -32,7 +37,9 @@ export function HelpOverlay({ controls, theme, isNarrow }: HelpOverlayProps) {
         const shortcut = `[${control.key}] ${control.label}`;
         return (
           <Box key={control.key} flexDirection={isNarrow ? 'column' : 'row'}>
-            <Text color={theme.secondary}>{isNarrow ? shortcut : shortcut.padEnd(keyWidth)}</Text>
+            <Text color={theme.secondary}>
+              {isNarrow ? shortcut : padEndWidth(shortcut, keyWidth)}
+            </Text>
             <Text color={theme.muted}>
               <Text color={theme.primary}>{isNarrow ? '  └─▶ ' : '  ──▶ '}</Text>
               {control.description}

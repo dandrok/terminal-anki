@@ -49,10 +49,20 @@ describe('applyStroke', () => {
     expect(applyStroke('ab', `${ESC}[A`, 10)).toBe('ab');
   });
 
-  it.each([' ', '?', 'q', '~'])('treats %j as printable text', stroke => {
-    // `?` and `q` are commands elsewhere; in a field they are just characters.
+  it.each([' ', '?', 'q', '~', 'é', 'ñ', '日', '😀'])('treats %j as printable text', stroke => {
+    // `?` and `q` are commands elsewhere; in a field they are just characters,
+    // and non-ASCII / Unicode characters must work too.
     expect(isPrintable(stroke)).toBe(true);
     expect(applyStroke('', stroke, 10)).toBe(stroke);
+  });
+
+  it('drops whole codepoints on backspace', () => {
+    expect(applyStroke('a😀', BACKSPACE, 10)).toBe('a');
+  });
+
+  it('supports Ctrl+U and Ctrl+W editing chords', () => {
+    expect(applyKey('hello world', 'u', { ctrl: true }, 20)).toBe('');
+    expect(applyKey('hello world', 'w', { ctrl: true }, 20)).toBe('hello ');
   });
 });
 
