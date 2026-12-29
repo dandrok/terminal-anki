@@ -19,7 +19,7 @@ import { buildHeatmap } from '../charts/heatmap.js';
 import { sparkline } from '../charts/sparkline.js';
 import { toDateKey } from '../../core/dates.js';
 import { sessionAccuracy } from '../../core/stats.js';
-import { plural } from '../format.js';
+import { plural, wrapIndex } from '../format.js';
 
 const VIEWS = ['activity', 'sessions', 'tags'] as const;
 type View = (typeof VIEWS)[number];
@@ -67,9 +67,9 @@ export function Analytics({ onBack, onQuit }: AnalyticsProps) {
       // one read as a single chunk: pressing l twice quickly gives "ll", and
       // reading viewIndex from the render closure would move only one pane.
       if (key.leftArrow || stroke === 'h') {
-        setViewIndex(current => (current - 1 + VIEWS.length) % VIEWS.length);
+        setViewIndex(current => wrapIndex(current, -1, VIEWS.length));
       } else if (key.rightArrow || stroke === 'l' || key.tab) {
-        setViewIndex(current => (current + 1) % VIEWS.length);
+        setViewIndex(current => wrapIndex(current, 1, VIEWS.length));
       }
       return false;
     }

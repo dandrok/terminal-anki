@@ -1,5 +1,6 @@
 import { Box, Text } from 'ink';
 import { Layout } from '../components/Layout.js';
+import { StatRow } from '../components/Rows.js';
 import { READONLY_CONTROLS } from '../controls.js';
 import { useScreenInput } from '../hooks/useScreenInput.js';
 import { useHelp } from '../hooks/useHelp.js';
@@ -28,22 +29,16 @@ export function QuickStats({ onBack, onQuit }: QuickStatsProps) {
   useScreenInput({ isHelpOpen, toggleHelp, onBack, onQuit });
 
   const unlocked = stats.achievements.filter(achievement => achievement.unlockedAt).length;
-  const row = (label: string, value: string) => (
-    <Box key={label}>
-      <Text color={theme.muted}>{label.padEnd(20)}</Text>
-      <Text color={theme.text}>{value}</Text>
-    </Box>
-  );
 
   return (
     <Layout title="◈ Quick stats" controls={READONLY_CONTROLS} isHelpOpen={isHelpOpen}>
       <Box flexDirection="column">
-        {row('Total cards', String(stats.totalCards))}
-        {row('Due today', String(stats.dueCards))}
-        {row('Total reviews', String(stats.totalReviews))}
-        {row('Average easiness', stats.averageEasiness.toFixed(2))}
-        {row('Current streak', `${stats.learningStreak.currentStreak} days`)}
-        {row('Achievements', `${unlocked}/${stats.achievements.length}`)}
+        <StatRow label="Total cards" value={String(stats.totalCards)} />
+        <StatRow label="Due today" value={String(stats.dueCards)} />
+        <StatRow label="Total reviews" value={String(stats.totalReviews)} />
+        <StatRow label="Average easiness" value={stats.averageEasiness.toFixed(2)} />
+        <StatRow label="Current streak" value={`${stats.learningStreak.currentStreak} days`} />
+        <StatRow label="Achievements" value={`${unlocked}/${stats.achievements.length}`} />
 
         <Box marginTop={1}>
           <Text bold color={theme.primary}>

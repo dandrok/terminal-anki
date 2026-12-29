@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import { Box, Text } from 'ink';
 import { Layout } from '../components/Layout.js';
+import { StepperRow } from '../components/Rows.js';
 import { screenControls, type Control } from '../controls.js';
 import { useHelp } from '../hooks/useHelp.js';
 import { useScreenInput } from '../hooks/useScreenInput.js';
 import { useTheme } from '../hooks/useTheme.js';
 import { useConfig } from '../hooks/useConfig.js';
-import { plural } from '../format.js';
+import { plural, wrapIndex } from '../format.js';
 import type { CustomStudyFilters, DifficultyLevel } from '../../types/index.js';
 
 const DIFFICULTIES: (DifficultyLevel | null)[] = [null, 'new', 'learning', 'young', 'mature'];
@@ -80,28 +81,26 @@ export function CustomStudySetup({
   const matches = matchCount(filters);
 
   const move = (delta: number): void => {
-    cursor.current.fieldIndex = (cursor.current.fieldIndex + delta + FIELDS.length) % FIELDS.length;
+    cursor.current.fieldIndex = wrapIndex(cursor.current.fieldIndex, delta, FIELDS.length);
     setFieldIndex(cursor.current.fieldIndex);
   };
 
   const cycle = (delta: number): void => {
-    /** Step `value` by `delta`, wrapping into `[0, length)`. */
-    const wrap = (value: number, length: number) => (value + delta + length) % length;
     switch (FIELDS[cursor.current.fieldIndex]) {
       case 'scope':
         setDueOnly(current => !current);
         break;
       case 'tags':
         if (allTags.length > 0) {
-          cursor.current.tagIndex = wrap(cursor.current.tagIndex, allTags.length);
+          cursor.current.tagIndex = wrapIndex(cursor.current.tagIndex, delta, allTags.length);
           setTagIndex(cursor.current.tagIndex);
         }
         break;
       case 'difficulty':
-        setDifficultyIndex(current => wrap(current, DIFFICULTIES.length));
+        setDifficultyIndex(current => wrapIndex(current, delta, DIFFICULTIES.length));
         break;
       case 'limit':
-        setLimitIndex(current => wrap(current, LIMITS.length));
+        setLimitIndex(current => wrapIndex(current, delta, LIMITS.length));
         break;
       case 'order':
         setRandomOrder(current => !current);
@@ -147,24 +146,6 @@ export function CustomStudySetup({
     }
   });
 
-  /** One label/value row of the filter form, with the cursor when it is active. */
-  const row = (name: Field, label: string, value: string) => {
-    const isActive = name === field;
-    return (
-      <Box key={name}>
-        <Text color={isActive ? theme.primary : theme.muted}>{isActive ? '❯ ' : '  '}</Text>
-        <Text color={isActive ? theme.primary : theme.muted}>{`${label}:`.padEnd(12)}</Text>
-        {/* Affordances only on the active row, with the space reserved either
-            way so moving the cursor never shifts the layout. */}
-        <Text color={isActive ? theme.text : theme.muted} bold={isActive}>
-          {isActive ? '◀ ' : '  '}
-          {value}
-          {isActive ? ' ▶' : '  '}
-        </Text>
-      </Box>
-    );
-  };
-
   const tagLabel =
     allTags.length === 0
       ? 'no tags yet'
@@ -179,11 +160,31 @@ export function CustomStudySetup({
       isHelpOpen={isHelpOpen}
     >
       <Box flexDirection="column">
-        {row('scope', 'Scope', dueOnly ? 'due cards only' : 'all cards')}
-        {row('tags', 'Tags', tagLabel)}
-        {row('difficulty', 'Difficulty', difficulty ?? 'any')}
-        {row('limit', 'Limit', limit === null ? 'all matching' : `${limit} cards`)}
-        {row('order', 'Order', randomOrder ? 'shuffled' : 'as listed')}
+        <StepperRow
+          label="Scope"
+          value={dueOnly ? 'due cards only' : 'all cards'}
+          isActive={field === 'scope'}
+          labelWidth={12}
+        />
+        <StepperRow label="Tags" value={tagLabel} isActive={field === 'tags'} labelWidth={12} />
+        <StepperRow
+          label="Difficulty"
+          value={difficulty ?? 'any'}
+          isActive={field === 'difficulty'}
+          labelWidth={12}
+        />
+        <StepperRow
+          label="Limit"
+          value={limit === null ? 'all matching' : `${limit} cards`}
+          isActive={field === 'limit'}
+          labelWidth={12}
+        />
+        <StepperRow
+          label="Order"
+          value={randomOrder ? 'shuffled' : 'as listed'}
+          isActive={field === 'order'}
+          labelWidth={12}
+        />
 
         <Box marginTop={1}>
           <Text color={matches > 0 ? theme.success : theme.error}>
