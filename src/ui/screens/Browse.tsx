@@ -13,7 +13,7 @@ import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { useAppState, useDispatch } from '../hooks/useStore.js';
 import { selectCanUndo, selectCards, selectSearchResults } from '../../state/selectors.js';
 import { difficultyOf, isDue } from '../../core/sm2.js';
-import { clipLines, truncate, wrapIndex, wrapLines } from '../format.js';
+import { clipLines, plural, truncate, wrapIndex, wrapLines } from '../format.js';
 import { describeMedia, hasMedia, imageMarker, parseSegments } from '../../core/media.js';
 import type { Flashcard } from '../../types/index.js';
 
@@ -100,14 +100,23 @@ function fitRevealedAnswer(
 
   const segments = parseSegments(back);
   const imageCount = segments.filter(segment => segment.kind === 'image').length;
-  const reservedForImages = Math.min(imageCount, Math.max(1, maxAnswerRows));
-  let textBudget = Math.max(0, maxAnswerRows - reservedForImages);
+  const overflows = imageCount > maxAnswerRows;
+  const maxImages = overflows
+    ? Math.max(1, maxAnswerRows - (maxAnswerRows > 1 ? 1 : 0))
+    : imageCount;
+  const omittedImages = imageCount - maxImages;
+
+  let textBudget = overflows ? 0 : Math.max(0, maxAnswerRows - maxImages);
   let usedTextRows = 0;
+  let keptImages = 0;
   const kept: string[] = [];
 
   for (const segment of segments) {
     if (segment.kind === 'image') {
-      kept.push(imageMarker(segment.file));
+      if (keptImages < maxImages) {
+        kept.push(imageMarker(segment.file));
+        keptImages++;
+      }
       continue;
     }
     const trimmed = segment.value.trim();
@@ -121,12 +130,17 @@ function fitRevealedAnswer(
     textBudget -= take;
   }
 
+  if (omittedImages > 0 && maxAnswerRows > 1) {
+    kept.push(truncate(`(+${plural(omittedImages, 'more image')})`, answerWidth));
+    usedTextRows += 1;
+  }
+
   const remainingForImages = Math.max(1, maxAnswerRows - usedTextRows);
   const imageMaxRows = Math.max(
     1,
-    Math.min(8, Math.floor(remainingForImages / Math.max(1, imageCount)))
+    Math.min(8, Math.floor(remainingForImages / Math.max(1, keptImages)))
   );
-  const rows = Math.min(maxAnswerRows, usedTextRows + imageCount * imageMaxRows);
+  const rows = Math.min(maxAnswerRows, usedTextRows + keptImages * imageMaxRows);
 
   return {
     value: kept.join('\n'),

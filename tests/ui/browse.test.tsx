@@ -1,7 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Browse } from '../../src/ui/screens/Browse.js';
 import { selectCards } from '../../src/state/selectors.js';
+import type * as TerminalSizeModule from '../../src/ui/hooks/useTerminalSize.js';
 import { createMemoryStore, inStore, withRender, ENTER } from './render.js';
+
+// Pin terminal dimensions so row-budget assertions do not depend on the host PTY.
+vi.mock('../../src/ui/hooks/useTerminalSize.js', async importOriginal => {
+  const actual = await importOriginal<typeof TerminalSizeModule>();
+  return {
+    ...actual,
+    useTerminalSize: () => ({ columns: 80, rows: 24, isNarrow: false })
+  };
+});
 
 describe('Browse delete confirmation', () => {
   it('offers only the keys that work while confirming', async () => {
@@ -67,7 +77,8 @@ describe('Browse revealed-answer layout', () => {
         await press(ENTER);
         const revealedFrame = frame();
         expect(revealedFrame).toContain('Answer line 1');
-        expect(revealedFrame).toContain('…');
+        // Verify an answer line itself ends with ellipsis (not the `/ filter…` placeholder).
+        expect(revealedFrame).toMatch(/Answer line \d+.*…$/m);
         expect(revealedFrame.split('\n').length).toBeLessThanOrEqual(24);
       }
     );
@@ -85,6 +96,22 @@ describe('Browse revealed-answer layout', () => {
         await press(ENTER);
         const revealedFrame = frame();
         expect(revealedFrame).toContain('[image: diagram.png]');
+        expect(revealedFrame.split('\n').length).toBeLessThanOrEqual(24);
+      }
+    );
+  });
+
+  it('caps answers whose image markers exceed the available rows', async () => {
+    const manyImages = Array.from({ length: 10 }, (_, i) => `⟦img:pic-${i}.png⟧`).join(' ');
+    const store = createMemoryStore(10, { backPrefix: `${manyImages} ` });
+
+    await withRender(
+      inStore(store, <Browse onBack={vi.fn()} onEdit={vi.fn()} />),
+      async ({ frame, press }) => {
+        await press(ENTER);
+        const revealedFrame = frame();
+        expect(revealedFrame).toContain('[image: pic-0.png]');
+        expect(revealedFrame).toContain('more image');
         expect(revealedFrame.split('\n').length).toBeLessThanOrEqual(24);
       }
     );
